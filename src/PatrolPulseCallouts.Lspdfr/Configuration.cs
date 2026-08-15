@@ -8,9 +8,19 @@ namespace PatrolPulseCallouts.Lspdfr
 {
     internal sealed class Configuration
     {
+        /// <summary>
+        /// Space-separated LSPDFR scanner audio names. Each name must match a <c>.wav</c> under
+        /// <c>lspdfr/audio</c> with any trailing <c>_01</c> variant suffix removed, or be a
+        /// placeholder such as <c>IN_OR_ON_POSITION</c>. LSPDFR indexes that folder recursively,
+        /// so custom recordings dropped into it can be named here as well.
+        /// </summary>
+        public const string DefaultDispatchScannerAudio =
+            "ATTENTION_ALL_UNITS CRIME_OFFICER_IN_NEED_OF_ASSISTANCE IN_OR_ON_POSITION UNITS_RESPOND_CODE_02";
+
         public float SearchRadius { get; private set; } = 110f;
         public float MinimumCalloutDistance { get; private set; } = 250f;
         public float MaximumCalloutDistance { get; private set; } = 1600f;
+        public string DispatchScannerAudio { get; private set; } = DefaultDispatchScannerAudio;
         public ScenarioWeights ScenarioWeights { get; private set; } = new ScenarioWeights();
 
         public static Configuration Load(string path, out bool loaded)
@@ -43,6 +53,7 @@ namespace PatrolPulseCallouts.Lspdfr
                 configuration.SearchRadius = ReadFloat(values, "SearchRadius", 110f, 70f, 180f);
                 configuration.MinimumCalloutDistance = ReadFloat(values, "MinimumCalloutDistance", 250f, 100f, 600f);
                 configuration.MaximumCalloutDistance = ReadFloat(values, "MaximumCalloutDistance", 1600f, 800f, 3000f);
+                configuration.DispatchScannerAudio = ReadString(values, "DispatchScannerAudio", DefaultDispatchScannerAudio);
                 var weights = new ScenarioWeights
                 {
                     FootPursuit = ReadInt(values, "FootPursuitWeight", 22, 1, 100),
@@ -74,6 +85,16 @@ namespace PatrolPulseCallouts.Lspdfr
             }
 
             return configuration;
+        }
+
+        private static string ReadString(IDictionary<string, string> values, string key, string fallback)
+        {
+            string raw;
+            if (!values.TryGetValue(key, out raw) || raw.Length == 0)
+            {
+                return fallback;
+            }
+            return raw;
         }
 
         private static int ReadInt(IDictionary<string, string> values, string key, int fallback, int minimum, int maximum)

@@ -66,6 +66,9 @@ SearchRadius=110
 MinimumCalloutDistance=250
 MaximumCalloutDistance=1600
 
+[Audio]
+DispatchScannerAudio=ATTENTION_ALL_UNITS CRIME_OFFICER_IN_NEED_OF_ASSISTANCE IN_OR_ON_POSITION UNITS_RESPOND_CODE_02
+
 [ScenarioWeights]
 FootPursuitWeight=22
 OfficerInjuredWeight=22
@@ -76,6 +79,22 @@ FalseAlarmWeight=15
 ```
 
 Every weight must remain positive. `AmbushWeight` must remain less than half of every non-ambush weight. An invalid weight block falls back to the default weights and logs the reason; the search settings in the same file are still applied.
+
+### Custom dispatch audio
+
+`DispatchScannerAudio` is a space-separated list of LSPDFR scanner audio names. Each name is a `.wav` under `<GTA V>/lspdfr/audio` with any trailing `_01` variant suffix removed; `IN_OR_ON_POSITION` is a placeholder LSPDFR replaces with the street or area name.
+
+LSPDFR indexes that folder recursively, so your own recording works with no registration step — drop it in and name it:
+
+```text
+<GTA V>/lspdfr/audio/scanner/PatrolPulse/PATROLPULSE_ABANDONED_CRUISER_01.wav
+```
+
+```ini
+DispatchScannerAudio=ATTENTION_ALL_UNITS PATROLPULSE_ABANDONED_CRUISER IN_OR_ON_POSITION UNITS_RESPOND_CODE_02
+```
+
+Use mono 44.1 kHz with no leading or trailing silence so the clip sits naturally between the stock lines. An unrecognised name plays silently and is not logged, so check spelling against the audio folder.
 
 ## Building
 

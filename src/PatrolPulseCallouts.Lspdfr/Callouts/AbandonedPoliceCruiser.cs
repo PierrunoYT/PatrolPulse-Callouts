@@ -70,7 +70,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             ShowCalloutAreaBlipBeforeAccepting(approximatePosition, configuration.SearchRadius);
             AddMinimumDistanceCheck(configuration.MinimumCalloutDistance, scenePosition);
             AddMaximumDistanceCheck(configuration.MaximumCalloutDistance, scenePosition);
-            Functions.PlayScannerAudioUsingPosition("ATTENTION_ALL_UNITS OFFICER_NEEDS_ASSISTANCE IN_OR_ON_POSITION UNITS_RESPOND_CODE_2", approximatePosition);
+            Functions.PlayScannerAudioUsingPosition(configuration.DispatchScannerAudio, approximatePosition);
             return base.OnBeforeCalloutDisplayed();
         }
 

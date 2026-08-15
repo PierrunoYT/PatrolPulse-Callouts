@@ -164,6 +164,35 @@ Functions.IsPedVisualLostLonger(suspect);
 Functions.GetPedTimeUntilEscape(suspect);
 ```
 
+## Scanner audio
+
+`Functions.PlayScannerAudioUsingPosition` takes a space-separated list of audio names. Every name must resolve to a file or LSPDFR silently plays nothing — there is no error in the log, so an invalid name looks identical to broken audio.
+
+LSPDFR indexes `<GTA V>/lspdfr/audio` recursively for `*.wav`. A name is the file name with any trailing variant suffix removed, so `UNITS_RESPOND_CODE_02_01.wav` and `UNITS_RESPOND_CODE_02_02.wav` are both reached by `UNITS_RESPOND_CODE_02`, and LSPDFR picks one at random. A file with no suffix is referenced by its plain name.
+
+Verify names against the installed audio folder rather than guessing; several plausible-looking names do not exist:
+
+| Invalid | Actual |
+|---|---|
+| `OFFICER_NEEDS_ASSISTANCE` | `CRIME_OFFICER_IN_NEED_OF_ASSISTANCE` |
+| `UNITS_RESPOND_CODE_2` | `UNITS_RESPOND_CODE_02` |
+
+`IN_OR_ON_POSITION` is a placeholder, not a file; LSPDFR substitutes the street or area name for the position argument.
+
+### Custom audio
+
+Because the folder is indexed recursively, custom lines need no registration — place a `.wav` anywhere under `lspdfr/audio` and reference it by name:
+
+```text
+<GTA V>/lspdfr/audio/scanner/PatrolPulse/PATROLPULSE_ABANDONED_CRUISER_01.wav
+```
+
+```ini
+DispatchScannerAudio=ATTENTION_ALL_UNITS PATROLPULSE_ABANDONED_CRUISER IN_OR_ON_POSITION UNITS_RESPOND_CODE_02
+```
+
+Match the stock format so a custom clip does not stand out mid-sequence: mono, 44.1 kHz, no leading or trailing silence, and the same radio processing and speech cadence as the surrounding stock lines.
+
 ## Backup and EMS
 
 Request LSPDFR-owned units with:
