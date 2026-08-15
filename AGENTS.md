@@ -53,6 +53,8 @@ Register the flagship with:
 Functions.RegisterCallout(typeof(AbandonedPoliceCruiser));
 ```
 
+Do not call it directly from `Initialize()` or `InitializeAgain()`. LSPDFR invokes plugin initialization from inside its own `CalloutManager` constructor, before the manager singleton is assigned, so a direct call throws `NullReferenceException` inside LSPDFR and the callout is never registered. Register from a retrying `GameFiber`, re-register on every initialization call (the constructor discards external registrations), and supersede any pending attempt so the callout cannot be registered twice — `RegisterCallout` is an unguarded list append and a duplicate doubles the selection weight. See `docs/LSPDFR_PLUGIN_AND_CALLOUT_GUIDE.md`.
+
 `AbandonedPoliceCruiser` must inherit `LSPD_First_Response.Mod.Callouts.Callout` and implement the documented lifecycle:
 
 ```text
@@ -111,6 +113,19 @@ Read the local XML documentation before introducing an LSPDFR or RPH API call. P
 - EMS is requested only after the injured-officer scene is safe.
 - False alarm must remain a real selectable outcome.
 - Ending or declining the callout must not leak entities, blips, fibers, pursuits, event handlers, or relationship changes.
+- An outcome must not resolve while the player is too far away to witness it.
+- An officer the player is meant to rescue must survive long enough to be rescued.
+
+## World Interaction Rules
+
+These are recurring defect sources; violating them produces bugs that compile, pass the smoke tests, and only appear in game.
+
+- Never position a spawn with `Vector3.Around`; it displaces the Z axis and drops peds into geometry or mid-air. Offset with `Around2D` and resolve onto walkable ground (`GET_SAFE_COORD_FOR_PED`, flag `16`, falling back to `World.GetGroundZ`). Use `GET_CLOSEST_VEHICLE_NODE_WITH_HEADING` for vehicles.
+- Release surviving entities with `Dismiss()` on a successful resolution; the player is standing in the scene and `Delete()` makes them pop out of existence. `Delete()` stays correct for declines, timeouts, and setup failures.
+- Do not let a resolution and its cleanup land on the same tick as dialogue or a notification the player still needs to read.
+- `Process` runs every tick. Guard ped tasks behind a flag so they are issued once, and throttle `Game.DisplayHelp`; re-issuing either every frame restarts it perpetually.
+- Walk peds with `TASK_FOLLOW_NAV_MESH_TO_COORD`, not `TASK_GO_STRAIGHT_TO_COORD`.
+- `Game.IsKeyDown` is edge-triggered and is the correct prompt check; `Game.IsKeyDownRightNow` is the continuous state.
 
 ## Installation and Loading
 

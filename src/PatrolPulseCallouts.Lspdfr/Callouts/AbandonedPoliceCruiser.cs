@@ -17,8 +17,11 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private const int MaximumDurationMilliseconds = 20 * 60 * 1000;
         private static readonly Random Random = new Random();
 
+        private const int HelpRepeatIntervalMilliseconds = 4000;
+
         private readonly List<Ped> peds = new List<Ped>();
         private readonly List<Vehicle> vehicles = new List<Vehicle>();
+        private readonly List<Rage.Object> props = new List<Rage.Object>();
         private readonly List<Blip> blips = new List<Blip>();
         private readonly CalloutStateMachine state = new CalloutStateMachine();
 
@@ -29,6 +32,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private Vector3 cluePosition;
         private Vehicle cruiser;
         private Vehicle suspectVehicle;
+        private Rage.Object clueProp;
         private Ped officer;
         private Ped suspect;
         private readonly List<Ped> hostileSuspects = new List<Ped>();
@@ -42,21 +46,24 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool attackStarted;
         private bool falseAlarmDialogueStarted;
         private bool officerFacingPlayer;
+        private bool officerExitOrdered;
+        private bool completedSuccessfully;
         private bool ending;
         private int acceptedAt;
         private int scenarioTimer;
+        private string lastHelpMessage;
+        private int lastHelpAt;
 
         public override bool OnBeforeCalloutDisplayed()
         {
             configuration = PluginRuntime.Configuration;
             var player = Game.LocalPlayer.Character;
-            scenePosition = FindStreetPosition(player.Position.Around(550f, 900f));
-            if (scenePosition == Vector3.Zero)
+            if (!TryFindStreetPosition(player.Position.Around2D(550f, 900f), out scenePosition))
             {
                 return false;
             }
 
-            approximatePosition = scenePosition.Around(configuration.SearchRadius * 0.55f);
+            approximatePosition = scenePosition.Around2D(configuration.SearchRadius * 0.55f);
             CalloutPosition = approximatePosition;
             CalloutMessage = "Officer failed status checks";
             CalloutAdvisory = "Respond to the last-known area and determine the officer's status.";
@@ -85,7 +92,18 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 cruiser.IsEngineOn = true;
                 cruiser.IsSirenOn = true;
                 NativeFunction.Natives.SET_VEHICLE_DOOR_OPEN(cruiser, 0, false, false);
-                cluePosition = cruiser.GetOffsetPosition(new Vector3(-2.5f, -4.5f, 0f));
+
+                // Far enough from the cruiser that locating it is a real search step rather than
+                // something the player is already standing on after inspecting the vehicle.
+                cluePosition = FindPedPosition(cruiser.GetOffsetPosition(new Vector3(0f, -14f, 0f)), 0f, 6f);
+                clueProp = Track(new Rage.Object("prop_cs_hand_radio", cluePosition));
+                if (Exists(clueProp))
+                {
+                    clueProp.IsPersistent = true;
+                    clueProp.Position = cluePosition;
+                    NativeFunction.Natives.PLACE_OBJECT_ON_GROUND_PROPERLY(clueProp);
+                    cluePosition = clueProp.Position;
+                }
 
                 searchBlip = Track(new Blip(approximatePosition, configuration.SearchRadius));
                 searchBlip.Color = Color.Yellow;
@@ -192,27 +210,28 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
             if (player.DistanceTo(cruiser) <= 6f)
             {
-                Game.DisplayHelp("Press ~y~Y~s~ to inspect the abandoned cruiser.");
+                ShowHelp("Press ~y~Y~s~ to inspect the abandoned cruiser.");
                 if (Game.IsKeyDown(Keys.Y))
                 {
                     state.Update(new DiscoveryObservation { CruiserInspected = true });
                     DeleteBlip(ref objectiveBlip);
-                    clueBlip = Track(new Blip(cluePosition));
+                    clueBlip = Track(new Blip(cluePosition, 12f));
                     clueBlip.Color = Color.Orange;
+                    clueBlip.Alpha = 0.5f;
                     clueBlip.Name = "Possible Evidence";
-                    Game.DisplayNotification("The open door and running equipment suggest a sudden departure. Search nearby for evidence.");
+                    Game.DisplayNotification("The open door and running equipment suggest a sudden departure. Search the surrounding ground for evidence.");
                 }
             }
         }
 
         private void ProcessClue(Ped player)
         {
-            if (player.DistanceTo(cluePosition) > 4.5f)
+            if (player.DistanceTo(cluePosition) > 3.5f)
             {
                 return;
             }
 
-            Game.DisplayHelp("Press ~y~Y~s~ to examine the scene evidence.");
+            ShowHelp("Press ~y~Y~s~ to examine the discarded police radio.");
             if (!Game.IsKeyDown(Keys.Y))
             {
                 return;
@@ -282,9 +301,9 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
         private void InitializeFootPursuit()
         {
-            var officerPosition = FindStreetPosition(scenePosition.Around(95f, 145f));
+            var officerPosition = FindPedPosition(scenePosition, 95f, 145f);
             officer = SpawnOfficer(officerPosition);
-            suspect = SpawnHostile("g_m_y_lost_01", officerPosition.Around(12f));
+            suspect = SpawnHostile("g_m_y_lost_01", FindPedPosition(officerPosition, 8f, 14f));
             if (!Exists(officer) || !Exists(suspect))
             {
                 End();
@@ -325,7 +344,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
         private void InitializeInjuredOfficer()
         {
-            var officerPosition = scenePosition.Around(65f, 105f);
+            var officerPosition = FindPedPosition(scenePosition, 65f, 105f);
             officer = SpawnOfficer(officerPosition);
             if (!Exists(officer))
             {
@@ -335,14 +354,14 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
             officer.Health = 35;
             officer.IsInvincible = true;
-            NativeFunction.Natives.TASK_START_SCENARIO_IN_PLACE(officer, "WORLD_HUMAN_SUNBATHE_BACK", 0, true);
+            NativeFunction.Natives.TASK_START_SCENARIO_IN_PLACE(officer, "WORLD_HUMAN_BUM_SLUMPED", 0, true);
             objectiveBlip = Track(new Blip(officerPosition, 45f));
             objectiveBlip.Color = Color.Yellow;
             objectiveBlip.Name = "Search for the Officer";
 
             if (Random.Next(100) < 55)
             {
-                suspect = SpawnHostile("g_m_y_mexgoon_02", officerPosition.Around(35f, 55f));
+                suspect = SpawnHostile("g_m_y_mexgoon_02", FindPedPosition(officerPosition, 35f, 55f));
             }
 
             Game.DisplayNotification("Signs of a confrontation lead away from the cruiser. Search the surrounding area.");
@@ -370,13 +389,13 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             DeleteBlip(ref objectiveBlip);
             if (!IsNeutralized(suspect))
             {
-                Game.DisplayHelp("Secure the scene before requesting medical aid.");
+                ShowHelp("Secure the scene before requesting medical aid.");
                 return;
             }
 
             if (!emsRequested)
             {
-                Game.DisplayHelp("Press ~y~Y~s~ to request EMS for the injured officer.");
+                ShowHelp("Press ~y~Y~s~ to request EMS for the injured officer.");
                 if (Game.IsKeyDown(Keys.Y))
                 {
                     Functions.RequestBackup(officer.Position, EBackupResponseType.Code3, EBackupUnitType.Ambulance, string.Empty, false, false);
@@ -418,7 +437,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             officer.IsInvincible = true;
             NativeFunction.Natives.TASK_VEHICLE_DRIVE_WANDER(suspect, suspectVehicle, 18f, 786603);
 
-            var boloCenter = vehiclePosition.Around(90f);
+            var boloCenter = vehiclePosition.Around2D(90f);
             objectiveBlip = Track(new Blip(boloCenter, 220f));
             objectiveBlip.Color = Color.Yellow;
             objectiveBlip.Name = "BOLO Search Area";
@@ -454,14 +473,20 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
             if (player.DistanceTo(suspectVehicle) > 30f)
             {
-                Game.DisplayHelp("Locate and secure the stopped vehicle to rescue the officer.");
+                ShowHelp("Locate and secure the stopped vehicle to rescue the officer.");
                 return;
             }
 
             if (officer.IsInVehicle(suspectVehicle, false))
             {
-                NativeFunction.Natives.TASK_LEAVE_VEHICLE(officer, suspectVehicle, 0);
-                Game.DisplayHelp("Secure the vehicle while the officer gets clear.");
+                // Issue the exit task once; re-tasking every tick restarts the animation
+                // and the officer never actually leaves the vehicle.
+                if (!officerExitOrdered)
+                {
+                    NativeFunction.Natives.TASK_LEAVE_VEHICLE(officer, suspectVehicle, 0);
+                    officerExitOrdered = true;
+                }
+                ShowHelp("Secure the vehicle while the officer gets clear.");
                 return;
             }
 
@@ -471,8 +496,8 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
         private void InitializeAmbush()
         {
-            var first = SpawnHostile("g_m_y_salvagoon_01", scenePosition.Around(38f, 52f));
-            var second = SpawnHostile("g_m_y_salvagoon_02", scenePosition.Around(45f, 65f));
+            var first = SpawnHostile("g_m_y_salvagoon_01", FindPedPosition(scenePosition, 38f, 52f));
+            var second = SpawnHostile("g_m_y_salvagoon_02", FindPedPosition(scenePosition, 45f, 65f));
             if (!Exists(first) || !Exists(second))
             {
                 End();
@@ -492,13 +517,13 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         {
             if (AllHostilesNeutralized())
             {
-                ResolveOutcome("The scene is secure. No officer was present at the ambush site.");
+                ResolveOutcome("The scene is secure. The missing officer has since been raised on another channel and is unharmed.");
             }
         }
 
         private void InitializeAssistance()
         {
-            var officerPosition = scenePosition.Around(95f, 135f);
+            var officerPosition = FindPedPosition(scenePosition, 95f, 135f);
             officer = SpawnOfficer(officerPosition);
             if (!Exists(officer))
             {
@@ -506,10 +531,13 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 return;
             }
 
+            // The officer is outnumbered and would usually be killed before the player can reach
+            // them; invincibility is released once the scene is resolved.
+            officer.IsInvincible = true;
             officer.Inventory.GiveNewWeapon("WEAPON_PISTOL", 120, true);
             for (var index = 0; index < 3; index++)
             {
-                var hostile = SpawnHostile(index == 0 ? "g_m_y_famca_01" : "g_m_y_famdnf_01", officerPosition.Around(8f, 16f));
+                var hostile = SpawnHostile(index == 0 ? "g_m_y_famca_01" : "g_m_y_famdnf_01", FindPedPosition(officerPosition, 8f, 16f));
                 if (Exists(hostile))
                 {
                     hostile.Inventory.GiveNewWeapon(index == 0 ? "WEAPON_PISTOL" : "WEAPON_KNIFE", 80, true);
@@ -525,20 +553,29 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
         private void ProcessAssistance(Ped player)
         {
-            if (Exists(officer) && player.DistanceTo(officer) < 65f)
+            if (!Exists(officer))
+            {
+                End();
+                return;
+            }
+
+            if (player.DistanceTo(officer) < 65f)
             {
                 DeleteBlip(ref objectiveBlip);
             }
 
-            if (AllHostilesNeutralized())
+            // Require the player at the scene; otherwise the officer can win the fight alone and
+            // the callout clears while the player is still en route.
+            if (AllHostilesNeutralized() && player.DistanceTo(officer) < 45f)
             {
+                officer.IsInvincible = false;
                 ResolveOutcome("All suspects are contained and the officer no longer needs assistance.");
             }
         }
 
         private void InitializeFalseAlarm()
         {
-            var officerPosition = scenePosition.Around(85f, 125f);
+            var officerPosition = FindPedPosition(scenePosition, 85f, 125f);
             officer = SpawnOfficer(officerPosition);
             if (!Exists(officer))
             {
@@ -546,7 +583,9 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 return;
             }
 
-            NativeFunction.Natives.TASK_GO_STRAIGHT_TO_COORD(officer, scenePosition.X, scenePosition.Y, scenePosition.Z, 1.4f, -1, 0f, 0f);
+            // Navigate the mesh rather than walking a straight line, which pushes the officer
+            // into walls and other geometry on the way back to the cruiser.
+            NativeFunction.Natives.TASK_FOLLOW_NAV_MESH_TO_COORD(officer, scenePosition.X, scenePosition.Y, scenePosition.Z, 1.4f, -1, 1f, false, 0f);
             objectiveBlip = Track(new Blip(officerPosition, 50f));
             objectiveBlip.Color = Color.Yellow;
             objectiveBlip.Name = "Faint Radio Signal";
@@ -583,7 +622,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             }
 
             DeleteBlip(ref objectiveBlip);
-            Game.DisplayHelp("Press ~y~Y~s~ to speak with the officer.");
+            ShowHelp("Press ~y~Y~s~ to speak with the officer.");
             if (Game.IsKeyDown(Keys.Y))
             {
                 NativeFunction.Natives.TASK_LOOK_AT_ENTITY(officer, player, 7000, 0, 2);
@@ -601,6 +640,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
         private void CompleteCallout()
         {
+            completedSuccessfully = true;
             Game.DisplayNotification("~g~Code 4.~s~ All units may clear the call.");
             End();
         }
@@ -649,16 +689,53 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             return !Exists(ped) || !ped.IsAlive || NativeFunction.Natives.IS_PED_CUFFED<bool>(ped);
         }
 
+        private static bool TryFindStreetPosition(Vector3 candidate, out Vector3 result)
+        {
+            float heading;
+            return NativeFunction.Natives.GET_CLOSEST_VEHICLE_NODE_WITH_HEADING<bool>(candidate.X, candidate.Y, candidate.Z,
+                out result, out heading, 1, 3f, 0f);
+        }
+
         private static Vector3 FindStreetPosition(Vector3 candidate)
         {
             Vector3 streetPosition;
-            float heading;
-            if (NativeFunction.Natives.GET_CLOSEST_VEHICLE_NODE_WITH_HEADING<bool>(candidate.X, candidate.Y, candidate.Z,
-                out streetPosition, out heading, 1, 3f, 0f))
+            return TryFindStreetPosition(candidate, out streetPosition) ? streetPosition : candidate;
+        }
+
+        /// <summary>
+        /// Picks a walkable position around <paramref name="center" />.
+        /// <see cref="Vector3.Around(float,float)" /> also displaces the Z axis, which can place a ped
+        /// inside geometry or in mid-air, so the offset is taken in 2D and then resolved onto the ground.
+        /// </summary>
+        private static Vector3 FindPedPosition(Vector3 center, float minimumDistance, float maximumDistance)
+        {
+            var candidate = center.Around2D(minimumDistance, maximumDistance);
+
+            // No managed equivalent exists for "nearest position a ped can stand on".
+            Vector3 safePosition;
+            if (NativeFunction.Natives.GET_SAFE_COORD_FOR_PED<bool>(candidate.X, candidate.Y, center.Z, true, out safePosition, 16))
             {
-                return streetPosition;
+                return safePosition;
             }
-            return candidate;
+
+            var groundZ = World.GetGroundZ(new Vector3(candidate.X, candidate.Y, center.Z + 25f), false, false);
+            return groundZ.HasValue ? new Vector3(candidate.X, candidate.Y, groundZ.Value) : candidate;
+        }
+
+        /// <summary>
+        /// Re-issues help text only periodically. LSPDFR calls <see cref="Process" /> every tick, and
+        /// displaying the same help box each tick restarts it continuously.
+        /// </summary>
+        private void ShowHelp(string message)
+        {
+            if (lastHelpMessage == message && Elapsed(lastHelpAt) < HelpRepeatIntervalMilliseconds)
+            {
+                return;
+            }
+
+            lastHelpMessage = message;
+            lastHelpAt = Environment.TickCount;
+            Game.DisplayHelp(message);
         }
 
         private T Track<T>(T entity) where T : Entity
@@ -672,6 +749,11 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             if (vehicle != null)
             {
                 vehicles.Add(vehicle);
+            }
+            var prop = entity as Rage.Object;
+            if (prop != null)
+            {
+                props.Add(prop);
             }
             return entity;
         }
@@ -700,28 +782,53 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
             for (var index = 0; index < peds.Count; index++)
             {
-                if (Exists(peds[index]))
-                {
-                    peds[index].Delete();
-                }
+                Release(peds[index]);
             }
             peds.Clear();
 
             for (var index = 0; index < vehicles.Count; index++)
             {
-                if (Exists(vehicles[index]))
-                {
-                    vehicles[index].Delete();
-                }
+                Release(vehicles[index]);
             }
             vehicles.Clear();
+
+            for (var index = 0; index < props.Count; index++)
+            {
+                Release(props[index]);
+            }
+            props.Clear();
+        }
+
+        /// <summary>
+        /// Releases an owned entity. After a successful resolution the player is standing in the scene,
+        /// so surviving entities are handed back to the game instead of being deleted in front of them;
+        /// aborted callouts still delete everything immediately.
+        /// </summary>
+        private void Release(Entity entity)
+        {
+            if (!Exists(entity))
+            {
+                return;
+            }
+
+            if (completedSuccessfully && entity.IsAlive)
+            {
+                entity.Dismiss();
+                return;
+            }
+
+            entity.Delete();
         }
 
         private void DeleteBlip(ref Blip blip)
         {
-            if (blip != null && blip.Exists())
+            if (blip != null)
             {
-                blip.Delete();
+                blips.Remove(blip);
+                if (blip.Exists())
+                {
+                    blip.Delete();
+                }
             }
             blip = null;
         }

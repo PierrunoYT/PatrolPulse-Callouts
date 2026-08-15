@@ -7,10 +7,22 @@ All notable PatrolPulse Callouts changes are documented here.
 ### Changed
 
 - The officer now turns to face the player on approach and looks at them for the duration of the false-alarm dialogue instead of standing with their back turned or facing away during the conversation.
+- Evidence discovery is now a real search step: a discarded police radio is spawned as a physical prop roughly 14 m from the cruiser under a small search-radius blip, instead of an invisible trigger the player was already standing on after inspecting the vehicle.
+- The injured officer uses a slumped scenario rather than a sunbathing pose.
+- The ambush resolution now accounts for the missing officer instead of leaving the premise unanswered.
+- An invalid scenario-weight block no longer discards the whole INI; the remaining settings are kept and only the weights fall back to defaults, with the reason logged.
 
 ### Fixed
 
 - The false-alarm outcome resolved and cleaned up the scene the instant the player pressed `Y`, deleting the officer mid-conversation before the 7-second dialogue subtitle finished. `ProcessFalseAlarm` now waits for the dialogue to play out before resolving, matching the delay pattern already used by the injured-officer EMS wait.
+- Peds and props spawned at wrong heights, inside geometry, or in mid-air. `Vector3.Around` displaces the Z axis as well; scenario spawns now offset in 2D via `Around2D` and resolve onto walkable ground through `GET_SAFE_COORD_FOR_PED` with a `World.GetGroundZ` fallback. This affected the false-alarm, injured, assistance, and ambush spawns plus the pursuit suspect and BOLO center.
+- Every entity the callout owned was deleted the moment a callout resolved, so the officer the player had just located, rescued, or treated vanished in front of them at Code 4. Surviving entities are now dismissed back to the game on a successful resolution; aborted callouts still delete everything.
+- The false-alarm officer walked a straight line back to the cruiser and pushed into walls and other geometry. The walk now follows the navigation mesh.
+- The abducted officer could never leave the suspect vehicle, because the exit task was reissued every tick and restarted the animation. It is now issued once.
+- Help prompts were reissued every tick while the player stood in range, continuously restarting the help box. Repeats are now throttled.
+- The officer-needs-assistance outcome could resolve over the officer's corpse, and could clear while the player was still driving to the scene. That officer is now protected until the scene is resolved, and resolution requires the player to be present.
+- Concurrent registration attempts could both succeed and register the callout twice, doubling its selection weight. A generation counter now supersedes any pending attempt, and registration gives up with a log entry instead of retrying forever.
+- The "no valid location" guard in `OnBeforeCalloutDisplayed` was unreachable because the street lookup silently fell back to the unvalidated candidate position.
 
 ## [0.1.0] - 2026-08-15
 
@@ -28,7 +40,7 @@ All notable PatrolPulse Callouts changes are documented here.
 
 ### Fixed
 
-- Callout registration silently failed on every load: LSPDFR calls `Plugin.Initialize()` before its own callout-manager singleton exists in this build, so the synchronous `Functions.RegisterCallout` call threw a `NullReferenceException` inside LSPDFR (confirmed via `RagePluginHook.log`, where `CalloutManager initialized` was logged after our registration attempt). Registration now retries on a `GameFiber` until LSPDFR's callout manager is ready.
+- Callout registration failed on every load. LSPDFR invokes the plugin's initialization from inside its own `CalloutManager` constructor, before the manager singleton field is assigned, so the synchronous `Functions.RegisterCallout` call dereferenced null and threw inside LSPDFR. The `RagePluginHook.log` stack trace shows the throw reaching `Main.Start()` from `CalloutManager`'s own constructor, followed by `We have 3 callouts registered` — LSPDFR's built-ins only. Registration now retries on a `GameFiber` until that constructor has finished.
 
 ### Removed
 

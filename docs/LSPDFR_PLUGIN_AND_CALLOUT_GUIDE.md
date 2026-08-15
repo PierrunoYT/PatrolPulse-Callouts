@@ -20,28 +20,34 @@ tests/PatrolPulseCallouts.Core.SmokeTests/
 
 ## Plugin lifecycle
 
-LSPDFR loads assemblies from `Plugins/LSPDFR` and discovers an exported `Plugin` subclass:
-
-```csharp
-public sealed class Main : Plugin
-{
-    public override void Initialize()
-    {
-        Functions.RegisterCallout(typeof(AbandonedPoliceCruiser));
-    }
-
-    public override void InitializeAgain()
-    {
-        Functions.RegisterCallout(typeof(AbandonedPoliceCruiser));
-    }
-
-    public override void Finally()
-    {
-    }
-}
-```
+LSPDFR loads assemblies from `Plugins/LSPDFR` and discovers an exported `Plugin` subclass.
 
 Do not replace this contract with a static RPH entry point or an assembly-level `Rage.Attributes.Plugin` attribute.
+
+### Registration timing
+
+Registering directly inside `Initialize()` or `InitializeAgain()` throws. On Build 9695, LSPDFR calls plugin initialization from *inside* its `CalloutManager` constructor, before the manager singleton field has been assigned, so `Functions.RegisterCallout` dereferences null:
+
+```text
+Error while initializing plugin: <Plugin>: Object reference not set to an instance of an object.
+   at LSPD_First_Response.Mod.API.Functions.RegisterCallout(Type type)
+   at <Plugin>.Start()
+   at XFRBDVEOmUFRXKTvrEIAdUBcTHLNc.rpTTiSIsGkkFXgwCEnWYkOKlIiYR() in ...\Mod\Callouts\CalloutManager.cs
+```
+
+Register from a `GameFiber` that retries until the constructor has completed:
+
+```csharp
+var generation = ++registrationGeneration;
+GameFiber.StartNew(() => RegisterCalloutWhenReady(generation), "Register");
+```
+
+Two further constraints follow from that constructor:
+
+- It rebuilds its callout list from LSPDFR's own assembly, discarding external registrations, so every initialization call must register again. Registering only once loses the callout after a reload.
+- `Functions.RegisterCallout` is an unguarded list append with no de-duplication, so a callout registered twice is selected twice as often. Because initialization can be re-entered while a retry is still pending, supersede pending attempts (the generation counter above) rather than allowing both to complete.
+
+Bound the retry loop and log the failure instead of retrying forever.
 
 ## Callout lifecycle
 
@@ -92,7 +98,51 @@ if (ped != null && ped.Exists())
 }
 ```
 
-Track every spawned `Ped`, `Vehicle`, and `Blip` immediately. Delete or dismiss plugin-owned entities in `End`. Units returned by `Functions.RequestBackup` are owned by LSPDFR and must not be manually deleted.
+Track every spawned `Ped`, `Vehicle`, `Object`, and `Blip` immediately. Units returned by `Functions.RequestBackup` are owned by LSPDFR and must not be manually deleted.
+
+### Releasing entities
+
+`Delete()` removes an entity instantly, in full view of the player. At the end of a successful callout the player is standing in the scene, so deleting the officer they just rescued makes them vanish. Prefer `Dismiss()` for entities that survive, and reserve `Delete()` for declines, timeouts, setup failures, and other aborts:
+
+```csharp
+if (completedSuccessfully && entity.IsAlive)
+{
+    entity.Dismiss();   // hand back to the game; it despawns naturally offscreen
+}
+else
+{
+    entity.Delete();
+}
+```
+
+## Spawn positions
+
+`Vector3.Around` also displaces the Z axis, so it can place a ped inside geometry, underground, or in mid-air. Only `Around2D` preserves the source Z. Take the offset in 2D, then resolve it onto ground a ped can stand on:
+
+```csharp
+var candidate = center.Around2D(minimumDistance, maximumDistance);
+
+Vector3 safePosition;
+if (NativeFunction.Natives.GET_SAFE_COORD_FOR_PED<bool>(
+        candidate.X, candidate.Y, center.Z, true, out safePosition, 16))
+{
+    return safePosition;
+}
+
+var groundZ = World.GetGroundZ(new Vector3(candidate.X, candidate.Y, center.Z + 25f), false, false);
+```
+
+Flag `16` selects flat ground; `0` is documented as crash-prone. Use `GET_CLOSEST_VEHICLE_NODE_WITH_HEADING` instead when the position is for a vehicle.
+
+## Per-tick tasks and prompts
+
+`Process` runs every tick, so anything issued there repeats every tick:
+
+- Re-issuing a ped task (`TASK_LEAVE_VEHICLE`, movement tasks) restarts its animation each frame, and the ped never finishes it. Guard task issuance with a flag.
+- `Game.DisplayHelp` restarts the help box each frame. Throttle repeats to a few seconds.
+- Prefer `TASK_FOLLOW_NAV_MESH_TO_COORD` over `TASK_GO_STRAIGHT_TO_COORD`; the latter ignores pathfinding and walks peds into walls.
+
+`Game.IsKeyDown` is edge-triggered (true once per press) and is the correct choice for prompts; `Game.IsKeyDownRightNow` reports the continuous key state.
 
 ## Pursuits
 

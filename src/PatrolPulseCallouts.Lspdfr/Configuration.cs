@@ -43,7 +43,7 @@ namespace PatrolPulseCallouts.Lspdfr
                 configuration.SearchRadius = ReadFloat(values, "SearchRadius", 110f, 70f, 180f);
                 configuration.MinimumCalloutDistance = ReadFloat(values, "MinimumCalloutDistance", 250f, 100f, 600f);
                 configuration.MaximumCalloutDistance = ReadFloat(values, "MaximumCalloutDistance", 1600f, 800f, 3000f);
-                configuration.ScenarioWeights = new ScenarioWeights
+                var weights = new ScenarioWeights
                 {
                     FootPursuit = ReadInt(values, "FootPursuitWeight", 22, 1, 100),
                     OfficerInjured = ReadInt(values, "OfficerInjuredWeight", 22, 1, 100),
@@ -52,7 +52,19 @@ namespace PatrolPulseCallouts.Lspdfr
                     OfficerNeedsAssistance = ReadInt(values, "OfficerNeedsAssistanceWeight", 18, 1, 100),
                     FalseAlarm = ReadInt(values, "FalseAlarmWeight", 15, 1, 100)
                 };
-                configuration.ScenarioWeights.Validate();
+
+                // Keep the valid settings when only the weights are unusable, rather than
+                // discarding the whole file over one bad value.
+                try
+                {
+                    weights.Validate();
+                    configuration.ScenarioWeights = weights;
+                }
+                catch (InvalidOperationException exception)
+                {
+                    Main.Log("Scenario weights rejected, using defaults: " + exception.Message);
+                }
+
                 loaded = true;
             }
             catch

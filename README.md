@@ -13,7 +13,7 @@ The player must:
 1. search the approximate area;
 2. locate the abandoned cruiser;
 3. inspect the vehicle;
-4. locate and examine scene evidence; and
+4. search the surrounding ground for the officer's discarded radio; and
 5. respond to the incident that develops.
 
 The selected outcome is never named in player-facing text or routine logs.
@@ -75,7 +75,7 @@ OfficerNeedsAssistanceWeight=18
 FalseAlarmWeight=15
 ```
 
-Every weight must remain positive. `AmbushWeight` must remain less than half of every non-ambush weight; invalid configuration falls back to safe defaults.
+Every weight must remain positive. `AmbushWeight` must remain less than half of every non-ambush weight. An invalid weight block falls back to the default weights and logs the reason; the search settings in the same file are still applied.
 
 ## Building
 
@@ -103,6 +103,7 @@ src/PatrolPulseCallouts.Lspdfr/
     Callouts/AbandonedPoliceCruiser.cs World entities, investigation, six outcomes, cleanup
 tests/PatrolPulseCallouts.Core.SmokeTests/
 dist/Plugins/LSPDFR/                   Installable release artifacts
+dist/release/                          Versioned release folders and zips
 lspdfr_049_9695_dev/                   Local LSPDFR and RPH API references
 ```
 
