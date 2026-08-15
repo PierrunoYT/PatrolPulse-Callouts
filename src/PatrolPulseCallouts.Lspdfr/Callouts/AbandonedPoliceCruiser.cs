@@ -19,6 +19,9 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
         private const int HelpRepeatIntervalMilliseconds = 4000;
         private const int ResolutionGraceMilliseconds = 5000;
+        private const int EmsOnSceneDistance = 35;
+        private const int EmsTreatmentMilliseconds = 20000;
+        private const int EmsTimeoutMilliseconds = 90000;
 
         private readonly List<Ped> peds = new List<Ped>();
         private readonly List<Vehicle> vehicles = new List<Vehicle>();
@@ -44,6 +47,10 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool pursuitStarted;
         private bool scenarioStarted;
         private bool emsRequested;
+        private bool emsOnScene;
+        private int emsArrivedAt;
+        /// <summary>Owned by LSPDFR; never tracked, released, or deleted by this callout.</summary>
+        private Vehicle ambulance;
         private bool attackStarted;
         private bool falseAlarmDialogueStarted;
         private bool officerFacingPlayer;
@@ -364,6 +371,12 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             if (Random.Next(100) < 55)
             {
                 suspect = SpawnHostile("g_m_y_mexgoon_02", FindPedPosition(officerPosition, 35f, 55f));
+                if (Exists(suspect))
+                {
+                    // Without this the suspect charges the player bare-handed, which reads as a bug
+                    // rather than a threat. A melee weapon keeps the suspect arrestable.
+                    suspect.Inventory.GiveNewWeapon("WEAPON_KNIFE", 1, true);
+                }
             }
 
             Game.DisplayNotification("Signs of a confrontation lead away from the cruiser. Search the surrounding area.");
@@ -400,7 +413,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 ShowHelp("Press ~y~Y~s~ to request EMS for the injured officer.");
                 if (Game.IsKeyDown(Keys.Y))
                 {
-                    Functions.RequestBackup(officer.Position, EBackupResponseType.Code3, EBackupUnitType.Ambulance, string.Empty, false, false);
+                    ambulance = Functions.RequestBackup(officer.Position, EBackupResponseType.Code3, EBackupUnitType.Ambulance, string.Empty, false, false);
                     emsRequested = true;
                     scenarioTimer = Environment.TickCount;
                     Game.DisplayNotification("~b~Dispatch:~s~ EMS is responding. Maintain scene security.");
@@ -408,10 +421,28 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 return;
             }
 
-            if (Elapsed(scenarioTimer) >= 12000)
+            // The ambulance still has to drive to the scene. Resolving on a fixed timer removed the
+            // officer before it arrived, and the medics then reported nothing to do.
+            if (!emsOnScene)
+            {
+                if (Exists(ambulance) && ambulance.DistanceTo(officer) <= EmsOnSceneDistance)
+                {
+                    emsOnScene = true;
+                    emsArrivedAt = Environment.TickCount;
+                    Game.DisplayNotification("~b~Dispatch:~s~ Paramedics are on scene. Give them room to work.");
+                }
+                else if (Elapsed(scenarioTimer) >= EmsTimeoutMilliseconds)
+                {
+                    officer.IsInvincible = false;
+                    ResolveOutcome("The officer has been handed over to responding medical units.");
+                }
+                return;
+            }
+
+            if (Elapsed(emsArrivedAt) >= EmsTreatmentMilliseconds)
             {
                 officer.IsInvincible = false;
-                ResolveOutcome("EMS has reached the secured scene.");
+                ResolveOutcome("Paramedics have taken over the officer's care.");
             }
         }
 
