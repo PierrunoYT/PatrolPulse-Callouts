@@ -16,7 +16,7 @@ Dispatch premise:
 Supported outcomes:
 
 1. Foot pursuit: the officer left the cruiser chasing a suspect; discovery may lead to an arrest, fight, or pursuit.
-2. Officer injured: the player locates an injured officer, secures the scene, and requests EMS; a suspect may remain nearby.
+2. Officer down: the player locates the officer already deceased, secures the scene, and requests EMS; a suspect may remain nearby. The officer must be genuinely dead rather than a living ped posed as a casualty — LSPDFR's medics filter on `IsDead` and ignore anything else, and a living ped stands up and walks off the moment the callout releases it.
 3. Officer abducted: evidence or a witness supplies a vehicle description, dispatch issues a BOLO, and locating the vehicle may lead to a stop, pursuit, and rescue.
 4. Ambush: armed suspects attack during the investigation. This outcome must be substantially less frequent than the others.
 5. Officer needs assistance: shouting or gunfire leads the player to an officer confronting multiple suspects away from the cruiser.

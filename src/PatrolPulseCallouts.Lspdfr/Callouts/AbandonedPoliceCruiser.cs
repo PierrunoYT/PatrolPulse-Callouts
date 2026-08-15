@@ -51,15 +51,10 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool scenarioStarted;
         private bool emsRequested;
         private bool emsOnScene;
-        private bool medicApproaching;
-        private bool medicTreating;
         private int emsArrivedAt;
-        private int treatmentStartedAt;
         private int boloRefreshedAt;
         /// <summary>Owned by LSPDFR; never tracked, released, or deleted by this callout.</summary>
         private Vehicle ambulance;
-        /// <summary>Owned by LSPDFR; never tracked, released, or deleted by this callout.</summary>
-        private Ped medic;
         private bool attackStarted;
         private bool falseAlarmDialogueStarted;
         private bool officerFacingPlayer;
@@ -397,9 +392,11 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 return;
             }
 
-            officer.Health = 35;
-            officer.IsInvincible = true;
-            NativeFunction.Natives.TASK_START_SCENARIO_IN_PLACE(officer, "WORLD_HUMAN_BUM_SLUMPED", 0, true);
+            // The officer is down and beyond help. Keeping him alive in a slumped scenario meant he
+            // stood up and walked away the moment the callout released him, and LSPDFR's medics
+            // filter on IsDead and so ignored him entirely.
+            officer.Kill();
+
             objectiveBlip = Track(new Blip(officerPosition, 45f));
             objectiveBlip.Color = Color.Yellow;
             objectiveBlip.Name = "Search for the Officer";
@@ -446,7 +443,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
             if (!emsRequested)
             {
-                ShowHelp("Press ~y~Y~s~ to request EMS for the injured officer.");
+                ShowHelp("Press ~y~Y~s~ to request EMS for the downed officer.");
                 if (Game.IsKeyDown(Keys.Y))
                 {
                     ambulance = Functions.RequestBackup(officer.Position, EBackupResponseType.Code3, EBackupUnitType.Ambulance, string.Empty, false, false);
@@ -465,109 +462,22 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 {
                     emsOnScene = true;
                     emsArrivedAt = Environment.TickCount;
-                    medic = FindMedic();
                     Game.DisplayNotification("~b~Dispatch:~s~ Paramedics are on scene. Give them room to work.");
                 }
                 else if (Elapsed(scenarioTimer) >= EmsTimeoutMilliseconds)
                 {
-                    CompleteMedicalResponse("The officer has been handed over to responding medical units.");
+                    ResolveOutcome("The officer has been left in the care of responding medical units.");
                 }
                 return;
             }
 
-            DirectMedicToOfficer();
-
-            if ((medicTreating && Elapsed(treatmentStartedAt) >= EmsTreatmentMilliseconds)
-                || Elapsed(emsArrivedAt) >= EmsOnSceneTimeoutMilliseconds)
+            // The officer is a valid casualty now, so LSPDFR's own medics attend him. Do not task
+            // them here as well; two owners fighting over the same ped is what made the previous
+            // staged treatment look wrong.
+            if (Elapsed(emsArrivedAt) >= EmsTreatmentMilliseconds)
             {
-                CompleteMedicalResponse("Paramedics have taken over the officer's care.");
+                ResolveOutcome("Paramedics have taken over. The officer did not survive.");
             }
-        }
-
-        /// <summary>
-        /// Picks the paramedic closest to the officer out of the responding ambulance.
-        /// The vehicle and its occupants belong to LSPDFR and are never released by this callout.
-        /// </summary>
-        private Ped FindMedic()
-        {
-            if (!Exists(ambulance) || !Exists(officer))
-            {
-                return null;
-            }
-
-            Ped closest = null;
-            var closestDistance = float.MaxValue;
-            var occupants = ambulance.Occupants;
-            for (var index = 0; index < occupants.Length; index++)
-            {
-                var candidate = occupants[index];
-                if (!Exists(candidate) || !candidate.IsAlive)
-                {
-                    continue;
-                }
-
-                var distance = candidate.DistanceTo(officer);
-                if (distance < closestDistance)
-                {
-                    closest = candidate;
-                    closestDistance = distance;
-                }
-            }
-
-            return closest;
-        }
-
-        /// <summary>
-        /// Walks the paramedic over to the officer and starts a treatment scenario.
-        /// LSPDFR's own medics only attend peds whose <c>IsDead</c> flag is set. This officer is
-        /// deliberately alive and invincible so the player can rescue him, and only looks
-        /// unresponsive because of his slumped scenario, so LSPDFR skips him with
-        /// "There was nothing for the medics to do". The treatment is therefore staged here.
-        /// </summary>
-        private void DirectMedicToOfficer()
-        {
-            if (medicTreating || !Exists(medic) || !Exists(officer))
-            {
-                return;
-            }
-
-            // Let LSPDFR's own dismount finish before taking over the ped.
-            if (Exists(ambulance) && medic.IsInVehicle(ambulance, false))
-            {
-                return;
-            }
-
-            if (medic.DistanceTo(officer) > 2.5f)
-            {
-                if (!medicApproaching)
-                {
-                    NativeFunction.Natives.TASK_GO_TO_ENTITY(medic, officer, -1, 1.5f, 2f, 1073741824, 0);
-                    medicApproaching = true;
-                }
-                return;
-            }
-
-            NativeFunction.Natives.TASK_TURN_PED_TO_FACE_ENTITY(medic, officer, 1000);
-            NativeFunction.Natives.TASK_START_SCENARIO_IN_PLACE(medic, "CODE_HUMAN_MEDIC_TEND_TO_DEAD", 0, true);
-            medicTreating = true;
-            treatmentStartedAt = Environment.TickCount;
-            Game.DisplayNotification("~b~Dispatch:~s~ A paramedic is treating the officer.");
-        }
-
-        private void CompleteMedicalResponse(string message)
-        {
-            if (Exists(officer))
-            {
-                officer.IsInvincible = false;
-            }
-
-            // Hand the borrowed medic back to LSPDFR rather than leaving our task on them.
-            if (Exists(medic))
-            {
-                NativeFunction.Natives.CLEAR_PED_TASKS(medic);
-            }
-
-            ResolveOutcome(message);
         }
 
         private void InitializeAbduction()
@@ -1079,7 +989,9 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 return;
             }
 
-            if (completedSuccessfully && entity.IsAlive)
+            // Dismiss rather than delete on success, bodies included; a corpse the player is
+            // standing over must not blink out of existence any more than a survivor should.
+            if (completedSuccessfully)
             {
                 entity.Dismiss();
                 return;

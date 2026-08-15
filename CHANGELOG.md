@@ -6,6 +6,7 @@ All notable PatrolPulse Callouts changes are documented here.
 
 ### Changed
 
+- The injured-officer outcome is now an officer-down outcome, and the officer is genuinely dead rather than a living ped posed as a casualty. The previous approach broke down at both ends: LSPDFR's medics filter on `IsDead` and ignored him, and because he was alive he stood up and walked away the moment the callout released him, immediately after dispatch announced EMS had taken over. As a real casualty he is attended by LSPDFR's own medics, so the staged treatment added in the previous commit is removed rather than competing with them for the same ped.
 - The officer now turns to face the player on approach and looks at them for the duration of the false-alarm dialogue instead of standing with their back turned or facing away during the conversation.
 - Evidence discovery is now a real search step: a discarded police radio is spawned as a physical prop roughly 14 m from the cruiser under a small search-radius blip, instead of an invisible trigger the player was already standing on after inspecting the vehicle.
 - The injured officer uses a slumped scenario rather than a sunbathing pose.

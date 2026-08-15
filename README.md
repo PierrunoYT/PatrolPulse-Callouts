@@ -21,7 +21,7 @@ The selected outcome is never named in player-facing text or routine logs.
 ### Possible outcomes
 
 - **Foot pursuit:** locate the missing officer and assist with a fleeing suspect.
-- **Officer injured:** secure the scene and request EMS for the officer.
+- **Officer down:** find the officer already deceased, secure the scene, and request EMS.
 - **Officer abducted:** follow a BOLO, pursue the suspect vehicle, and rescue the officer.
 - **Ambush:** survive an uncommon armed attack and secure the scene.
 - **Officer needs assistance:** locate an active confrontation and assist the officer.
