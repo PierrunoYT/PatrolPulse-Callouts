@@ -183,10 +183,14 @@ Every new release gets its own versioned folder and zip archive under `dist/rele
 dist/release/PatrolPulseCallouts-v<version>/Plugins/LSPDFR/PatrolPulseCallouts.dll
 dist/release/PatrolPulseCallouts-v<version>/Plugins/LSPDFR/PatrolPulseCallouts.Core.dll
 dist/release/PatrolPulseCallouts-v<version>/Plugins/LSPDFR/PatrolPulseCallouts.ini
+dist/release/PatrolPulseCallouts-v<version>/README.md
+dist/release/PatrolPulseCallouts-v<version>/CHANGELOG.md
 dist/release/PatrolPulseCallouts-v<version>.zip
 ```
 
-`<version>` matches the `Version` constant in `src/PatrolPulseCallouts.Lspdfr/Main.cs`. Create the versioned folder and zip whenever that constant changes (a release), not on every incidental fix to an already-released version. Never overwrite a previously released version's folder or zip; each version is immutable once created.
+`README.md` and `CHANGELOG.md` are copied in alongside the payload and are included in the archive, so the download carries its own install instructions and release notes. The zip contains the folder's contents, meaning `Plugins/` sits at the archive root and extracts straight into the GTA V directory.
+
+`<version>` matches the `Version` constant in `src/PatrolPulseCallouts.Lspdfr/Main.cs`. Create the versioned folder and zip whenever that constant changes, and rebuild them whenever the payload or the release notes for an unpublished version change. Once a version has actually been published, treat its folder and zip as immutable and move to a new version instead.
 
 ## Verification
 
