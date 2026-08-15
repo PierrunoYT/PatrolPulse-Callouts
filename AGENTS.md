@@ -187,10 +187,11 @@ dist/release/PatrolPulseCallouts-v<version>/Plugins/LSPDFR/PatrolPulseCallouts.C
 dist/release/PatrolPulseCallouts-v<version>/Plugins/LSPDFR/PatrolPulseCallouts.ini
 dist/release/PatrolPulseCallouts-v<version>/README.md
 dist/release/PatrolPulseCallouts-v<version>/CHANGELOG.md
+dist/release/PatrolPulseCallouts-v<version>/LICENSE
 dist/release/PatrolPulseCallouts-v<version>.zip
 ```
 
-`README.md` and `CHANGELOG.md` are copied in alongside the payload and are included in the archive, so the download carries its own install instructions and release notes. The zip contains the folder's contents, meaning `Plugins/` sits at the archive root and extracts straight into the GTA V directory.
+`README.md`, `CHANGELOG.md`, and `LICENSE` are copied in alongside the payload and are included in the archive, so the download carries its own install instructions and release notes. The licence ships because MIT requires the notice to accompany copies of the software, and the archive is a copy. The zip contains the folder's contents, meaning `Plugins/` sits at the archive root and extracts straight into the GTA V directory.
 
 `<version>` matches the `Version` constant in `src/PatrolPulseCallouts.Lspdfr/Main.cs`. Create the versioned folder and zip whenever that constant changes, and rebuild them whenever the payload or the release notes for an unpublished version change. Once a version has actually been published, treat its folder and zip as immutable and move to a new version instead.
 

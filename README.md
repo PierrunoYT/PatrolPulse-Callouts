@@ -129,6 +129,12 @@ dist/release/                          Versioned release folders and zips
 lspdfr_049_9695_dev/                   Local LSPDFR and RPH API references (not in version control)
 ```
 
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+This covers PatrolPulse Callouts itself. LSPDFR, RAGE Plugin Hook, and the scanner audio the dispatch call plays belong to their respective authors and are not redistributed here.
+
 ## Verification boundary
 
 The release build and smoke scenarios verify compilation, discovery ordering, outcome reachability, and ambush-weight invariants. Actual loading, scene behavior, pursuits, input handling, and entity cleanup require an in-game run after restarting LSPDFR.
