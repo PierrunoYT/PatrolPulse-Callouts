@@ -87,6 +87,23 @@ file removal:
 - **Images** — the release card graphic was AI-generated.
 - **Mod and Mod Content** — the plugin code was written with AI assistance.
 
+### Reason
+
+```
+Anthropic's Claude was used as a coding assistant throughout. I set the design direction,
+tested every build in game and reported the faults; the AI wrote and revised the C# — the
+callout flow, outcome logic, cleanup and LSPDFR integration — and diagnosed problems from
+RagePluginHook.log, including decompiling LSPDFR to find undocumented behaviour, such as
+its scanner audio silently requiring a position on a road, and its medics only attending
+peds flagged as dead.
+
+The description on this page is also AI-written. The preview graphic is an HTML and CSS
+layout written by the AI and rendered to PNG in a browser; no image-generation model was
+used, and no third-party artwork is included.
+
+Design decisions, in-game testing and final review are mine.
+```
+
 ## Toggles
 
 - **Hide AV false +ive** — leave off unless an antivirus actually flags the DLL.
