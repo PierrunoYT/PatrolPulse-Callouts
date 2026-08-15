@@ -21,6 +21,12 @@ namespace PatrolPulseCallouts.Lspdfr
         public float MinimumCalloutDistance { get; private set; } = 250f;
         public float MaximumCalloutDistance { get; private set; } = 1600f;
         public string DispatchScannerAudio { get; private set; } = DefaultDispatchScannerAudio;
+
+        /// <summary>
+        /// Percentage chance that paramedics revive the downed officer. 0 makes the outcome always
+        /// fatal, 100 always survivable.
+        /// </summary>
+        public int OfficerSurvivalChance { get; private set; } = 50;
         public ScenarioWeights ScenarioWeights { get; private set; } = new ScenarioWeights();
 
         public static Configuration Load(string path, out bool loaded)
@@ -54,6 +60,7 @@ namespace PatrolPulseCallouts.Lspdfr
                 configuration.MinimumCalloutDistance = ReadFloat(values, "MinimumCalloutDistance", 250f, 100f, 600f);
                 configuration.MaximumCalloutDistance = ReadFloat(values, "MaximumCalloutDistance", 1600f, 800f, 3000f);
                 configuration.DispatchScannerAudio = ReadString(values, "DispatchScannerAudio", DefaultDispatchScannerAudio);
+                configuration.OfficerSurvivalChance = ReadInt(values, "OfficerSurvivalChance", 50, 0, 100);
                 var weights = new ScenarioWeights
                 {
                     FootPursuit = ReadInt(values, "FootPursuitWeight", 22, 1, 100),

@@ -23,6 +23,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private const int EmsTreatmentMilliseconds = 20000;
         private const int EmsTimeoutMilliseconds = 90000;
         private const int EmsOnSceneTimeoutMilliseconds = 45000;
+        private const int OfficerBoardingTimeoutMilliseconds = 30000;
         private const int BoloRefreshMilliseconds = 25000;
         private const float BoloSearchRadius = 200f;
 
@@ -51,6 +52,10 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool scenarioStarted;
         private bool emsRequested;
         private bool emsOnScene;
+        private bool revivalDecided;
+        private bool officerRevived;
+        private bool officerBoardingOrdered;
+        private int revivedAt;
         private int emsArrivedAt;
         private int boloRefreshedAt;
         /// <summary>Owned by LSPDFR; never tracked, released, or deleted by this callout.</summary>
@@ -476,7 +481,48 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             // staged treatment look wrong.
             if (Elapsed(emsArrivedAt) >= EmsTreatmentMilliseconds)
             {
-                ResolveOutcome("Paramedics have taken over. The officer did not survive.");
+                ProcessRevivalAttempt();
+            }
+        }
+
+        /// <summary>
+        /// Decides whether the medics bring the officer back, once they have worked the scene.
+        /// A revived officer is walked straight into the ambulance rather than released where he
+        /// stands; a resurrected ped is fully functional again and would otherwise get up and
+        /// wander off, which is exactly what the casualty rework set out to stop.
+        /// </summary>
+        private void ProcessRevivalAttempt()
+        {
+            if (!revivalDecided)
+            {
+                revivalDecided = true;
+                officerRevived = Random.Next(100) < configuration.OfficerSurvivalChance;
+
+                if (!officerRevived)
+                {
+                    ResolveOutcome("Paramedics worked the scene. The officer did not survive.");
+                    return;
+                }
+
+                NativeFunction.Natives.RESURRECT_PED(officer);
+                NativeFunction.Natives.CLEAR_PED_TASKS_IMMEDIATELY(officer);
+                officer.Health = 40;
+                revivedAt = Environment.TickCount;
+                Game.DisplayNotification("~b~Dispatch:~s~ They have a pulse. The officer is being moved to the ambulance.");
+                return;
+            }
+
+            if (!officerBoardingOrdered && Exists(ambulance))
+            {
+                // A negative timeout lets the walk take as long as it needs instead of expiring.
+                NativeFunction.Natives.TASK_ENTER_VEHICLE(officer, ambulance, -1, 1, 1f, 1, 0);
+                officerBoardingOrdered = true;
+            }
+
+            var aboard = Exists(ambulance) && officer.IsInVehicle(ambulance, false);
+            if (aboard || Elapsed(revivedAt) >= OfficerBoardingTimeoutMilliseconds)
+            {
+                ResolveOutcome("The officer is conscious and being transported to Central.");
             }
         }
 

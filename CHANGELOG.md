@@ -4,6 +4,10 @@ All notable PatrolPulse Callouts changes are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- The downed officer can now be revived. Once the paramedics have worked the scene, a weighted roll decides whether they bring him back; if they do he is resurrected and walked into the ambulance for transport, and if they do not the outcome remains fatal. The result is not known until EMS finishes working. The chance is configurable through `OfficerSurvivalChance`, which also allows the outcome to be forced either way.
+
 ### Changed
 
 - The injured-officer outcome is now an officer-down outcome, and the officer is genuinely dead rather than a living ped posed as a casualty. The previous approach broke down at both ends: LSPDFR's medics filter on `IsDead` and ignored him, and because he was alive he stood up and walked away the moment the callout released him, immediately after dispatch announced EMS had taken over. As a real casualty he is attended by LSPDFR's own medics, so the staged treatment added in the previous commit is removed rather than competing with them for the same ped.
