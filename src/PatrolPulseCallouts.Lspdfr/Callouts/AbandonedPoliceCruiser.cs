@@ -72,7 +72,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             ShowCalloutAreaBlipBeforeAccepting(approximatePosition, configuration.SearchRadius);
             AddMinimumDistanceCheck(configuration.MinimumCalloutDistance, scenePosition);
             AddMaximumDistanceCheck(configuration.MaximumCalloutDistance, scenePosition);
-            Functions.PlayScannerAudioUsingPosition(configuration.DispatchScannerAudio, approximatePosition);
+            PlayDispatchAudio();
             return base.OnBeforeCalloutDisplayed();
         }
 
@@ -745,6 +745,37 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private static bool IsNeutralized(Ped ped)
         {
             return !Exists(ped) || !ped.IsAlive || NativeFunction.Natives.IS_PED_CUFFED<bool>(ped);
+        }
+
+        /// <summary>
+        /// Plays the dispatch line for this callout.
+        /// <see cref="Functions.PlayScannerAudioUsingPosition" /> guards on <c>IS_POINT_ON_ROAD</c>
+        /// and plays nothing whatsoever — without logging — when the position fails that test. The
+        /// approximate search position is deliberately offset from the road, so the nearest road to
+        /// it is used instead, falling back to the scene position, which is always a vehicle node.
+        /// </summary>
+        private void PlayDispatchAudio()
+        {
+            var dispatchPosition = scenePosition;
+
+            Vector3 nearestRoad;
+            if (TryFindStreetPosition(approximatePosition, out nearestRoad) && IsOnRoad(nearestRoad))
+            {
+                dispatchPosition = nearestRoad;
+            }
+
+            if (!IsOnRoad(dispatchPosition))
+            {
+                Main.Log("Dispatch audio skipped; no road position available for the scanner.");
+                return;
+            }
+
+            Functions.PlayScannerAudioUsingPosition(configuration.DispatchScannerAudio, dispatchPosition);
+        }
+
+        private static bool IsOnRoad(Vector3 position)
+        {
+            return NativeFunction.Natives.IS_POINT_ON_ROAD<bool>(position.X, position.Y, position.Z, 0);
         }
 
         private static bool TryFindStreetPosition(Vector3 candidate, out Vector3 result)

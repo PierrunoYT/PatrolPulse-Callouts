@@ -185,6 +185,22 @@ Verify names against the installed audio folder rather than guessing; several pl
 
 `IN_OR_ON_POSITION` is a placeholder, not a file; LSPDFR substitutes the street or area name for the position argument.
 
+### The position must be on a road
+
+`PlayScannerAudioUsingPosition` guards its whole body on `IS_POINT_ON_ROAD(x, y, z, 0)` (`0x125BF4ABFC536B09`). If the position fails that test, **nothing plays at all** — not even the dispatch intro — and nothing is logged. Correct audio names are not sufficient.
+
+An approximate or randomised position is rarely on a road, so resolve one before calling:
+
+```csharp
+Vector3 nearestRoad;
+if (TryFindStreetPosition(approximatePosition, out nearestRoad) && IsOnRoad(nearestRoad))
+{
+    dispatchPosition = nearestRoad;
+}
+```
+
+A position from `GET_CLOSEST_VEHICLE_NODE_WITH_HEADING` satisfies the test; an offset taken with `Around`/`Around2D` generally does not. Distinguishing this failure from a bad audio name is only possible by elimination: a bad name logs `PlayAction: Failed to find`, an off-road position logs nothing.
+
 ### Custom audio
 
 Because the folder is indexed recursively, custom lines need no registration — place a `.wav` anywhere under `lspdfr/audio` and reference it by name:
