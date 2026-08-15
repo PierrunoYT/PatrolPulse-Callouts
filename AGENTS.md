@@ -1,0 +1,172 @@
+# PatrolPulse Callouts Repository Guidance
+
+## Product Direction
+
+PatrolPulse Callouts is an **LSPDFR callout plugin**. It replaces the former Officer Down background-detection system; do not restore nearby-officer monitoring, automatic incapacitation detection, or OfficerDown namespaces, assemblies, configuration, deployment paths, or runtime concepts.
+
+The v0.1 flagship callout is **Abandoned Police Cruiser**. Build this callout deeply before adding another callout.
+
+Dispatch premise:
+
+- An officer has failed multiple status checks.
+- Dispatch provides an approximate last-known area, not an exact incident marker.
+- The player must find an abandoned police cruiser, inspect the surroundings, discover clues, and determine what happened.
+- Do not reveal the selected outcome in notifications, subtitles, help text, scanner audio, or routine log messages.
+
+Supported outcomes:
+
+1. Foot pursuit: the officer left the cruiser chasing a suspect; discovery may lead to an arrest, fight, or pursuit.
+2. Officer injured: the player locates an injured officer, secures the scene, and requests EMS; a suspect may remain nearby.
+3. Officer abducted: evidence or a witness supplies a vehicle description, dispatch issues a BOLO, and locating the vehicle may lead to a stop, pursuit, and rescue.
+4. Ambush: armed suspects attack during the investigation. This outcome must be substantially less frequent than the others.
+5. Officer needs assistance: shouting or gunfire leads the player to an officer confronting multiple suspects away from the cruiser.
+6. False alarm: the officer returns with a believable nonviolent explanation such as radio failure.
+
+Avoid a linear marker-dialogue-attack sequence. The required progression is:
+
+```text
+Missing officer
+    -> approximate last-known area
+    -> search
+    -> cruiser discovery
+    -> scene inspection
+    -> clue discovery
+    -> hidden scenario development
+    -> resolution
+```
+
+## Runtime Contract
+
+PatrolPulse Callouts is loaded by **LSPDFR**, not as a standalone RAGE Plugin Hook plugin.
+
+The loadable adapter entry point must be an exported class named `PatrolPulseCallouts.Lspdfr.Main` that inherits `LSPD_First_Response.Mod.API.Plugin` and overrides:
+
+- `Initialize()` to register callouts;
+- `InitializeAgain()` to restore registration safely after LSPDFR reloads plugins; and
+- `Finally()` to detach handlers and clean up plugin-owned runtime resources.
+
+Do not use a static RPH `Main()` entry point or an assembly-level `Rage.Attributes.Plugin` entry point. Do not instruct users to run RPH's `LoadPlugin` command.
+
+Register the flagship with:
+
+```csharp
+Functions.RegisterCallout(typeof(AbandonedPoliceCruiser));
+```
+
+`AbandonedPoliceCruiser` must inherit `LSPD_First_Response.Mod.Callouts.Callout` and implement the documented lifecycle:
+
+```text
+OnBeforeCalloutDisplayed
+    -> OnCalloutAccepted or OnCalloutNotAccepted
+    -> Process
+    -> End
+```
+
+Call the applicable base lifecycle methods. `End()` must remain safe when invoked from any scenario state or after partial setup.
+
+## Architecture
+
+Keep branching, weighting, discovery transitions, and completion rules independent of game APIs:
+
+```text
+src/PatrolPulseCallouts.Core/       netstandard2.0; deterministic callout state and decisions
+src/PatrolPulseCallouts.Lspdfr/     net48; LSPDFR/RPH adapter, entities, tasks, pursuits, UI
+tests/PatrolPulseCallouts.Core.SmokeTests/
+```
+
+Game-facing code translates world observations into core state transitions and applies resulting commands. `PatrolPulseCallouts.Core` must not reference `Rage` or `LSPD_First_Response`.
+
+Use `GameFiber` for game-world work; never use raw threads. Any loop must yield or sleep. After a fiber yields, revalidate every retained game entity before accessing it.
+
+The callout owns every entity and blip it spawns. Track them immediately and release them in `End()`. Observe but do not manually delete units owned by `Functions.RequestBackup`.
+
+## API Documentation
+
+The local API references targeting LSPDFR Build 9695 and the accompanying RPH SDK are:
+
+```text
+lspdfr_049_9695_dev/LSPD First Response.XML
+lspdfr_049_9695_dev/RagePluginHookSDK.xml
+lspdfr_049_9695_dev/RagePluginHookSDK.dll
+```
+
+The repository guide is:
+
+```text
+docs/LSPDFR_PLUGIN_AND_CALLOUT_GUIDE.md
+```
+
+Read the local XML documentation before introducing an LSPDFR or RPH API call. Prefer documented managed APIs over native calls. Use natives only when the required behavior is not exposed by the managed SDK.
+
+## Callout Behavior Invariants
+
+- Select one outcome per accepted callout and keep it stable.
+- The player receives only an approximate search area before locating the cruiser.
+- Do not spawn the accepted scene from `OnBeforeCalloutDisplayed`; world creation begins in `OnCalloutAccepted`.
+- Do not expose exact clue, officer, or suspect locations before the player earns them through discovery.
+- Do not encode the outcome name in player-visible text or routine logs.
+- Weight the ambush outcome substantially below every non-ambush outcome.
+- Every outcome must have a reachable resolution and cancellation path.
+- Pursuits must use LSPDFR pursuit handles and must not outlive callout cleanup.
+- EMS is requested only after the injured-officer scene is safe.
+- False alarm must remain a real selectable outcome.
+- Ending or declining the callout must not leak entities, blips, fibers, pursuits, event handlers, or relationship changes.
+
+## Installation and Loading
+
+Deploy PatrolPulse files to:
+
+```text
+<GTA V>/Plugins/LSPDFR/PatrolPulseCallouts.dll
+<GTA V>/Plugins/LSPDFR/PatrolPulseCallouts.Core.dll
+<GTA V>/Plugins/LSPDFR/PatrolPulseCallouts.ini
+```
+
+LSPDFR discovers the plugin when it initializes and the player goes on duty. After replacing a DLL, restart LSPDFR or GTA V through RAGE Plugin Hook because the current LSPDFR AppDomain retains loaded assemblies.
+
+Successful initialization must write an explicit entry such as:
+
+```text
+[PatrolPulseCallouts] v<version> initialized by LSPDFR; Abandoned Police Cruiser registered.
+```
+
+Assembly discovery alone is not successful initialization.
+
+## Local Enhanced Installation
+
+The detected development installation is:
+
+```text
+D:/SteamLibrary/steamapps/common/Grand Theft Auto V Enhanced
+```
+
+Its plugin deployment directory is:
+
+```text
+D:/SteamLibrary/steamapps/common/Grand Theft Auto V Enhanced/plugins/LSPDFR
+```
+
+Build against the installed API with:
+
+```powershell
+dotnet build PatrolPulseCallouts.slnx --configuration Release --no-restore -p:GtaVRoot="D:/SteamLibrary/steamapps/common/Grand Theft Auto V Enhanced"
+```
+
+## Verification
+
+For every permanent behavior change:
+
+1. Build the complete release solution with zero errors.
+2. Confirm `PatrolPulseCallouts.Lspdfr.Main` inherits `Plugin` and overrides all three lifecycle methods.
+3. Run the core smoke scenarios:
+
+   ```powershell
+   dotnet run --project tests/PatrolPulseCallouts.Core.SmokeTests/PatrolPulseCallouts.Core.SmokeTests.csproj --configuration Release --no-build
+   ```
+
+4. Exercise the changed callout path in game. Verify registration, acceptance, search-area behavior, discovery transitions, scenario resolution, and cleanup as applicable.
+5. Copy release artifacts to both `dist/Plugins/LSPDFR` and the local Enhanced installation.
+6. Compare hashes between build, distribution, and installed copies.
+7. Restart LSPDFR and require the explicit PatrolPulse initialization and callout-registration log entry.
+
+Do not claim in-game loading or behavior from build success, assembly discovery, or unit tests alone.

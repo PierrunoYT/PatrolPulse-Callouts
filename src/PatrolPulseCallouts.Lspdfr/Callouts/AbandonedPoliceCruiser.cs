@@ -1,0 +1,719 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+using LSPD_First_Response;
+using LSPD_First_Response.Mod.API;
+using LSPD_First_Response.Mod.Callouts;
+using PatrolPulseCallouts.Core;
+using Rage;
+using Rage.Native;
+
+namespace PatrolPulseCallouts.Lspdfr.Callouts
+{
+    [CalloutInfo("Abandoned Police Cruiser", CalloutProbability.Medium)]
+    public sealed class AbandonedPoliceCruiser : Callout
+    {
+        private const int MaximumDurationMilliseconds = 20 * 60 * 1000;
+        private static readonly Random Random = new Random();
+
+        private readonly List<Ped> peds = new List<Ped>();
+        private readonly List<Vehicle> vehicles = new List<Vehicle>();
+        private readonly List<Blip> blips = new List<Blip>();
+        private readonly CalloutStateMachine state = new CalloutStateMachine();
+
+        private Configuration configuration;
+        private ScenarioKind scenario;
+        private Vector3 scenePosition;
+        private Vector3 approximatePosition;
+        private Vector3 cluePosition;
+        private Vehicle cruiser;
+        private Vehicle suspectVehicle;
+        private Ped officer;
+        private Ped suspect;
+        private readonly List<Ped> hostileSuspects = new List<Ped>();
+        private Blip searchBlip;
+        private Blip clueBlip;
+        private Blip objectiveBlip;
+        private LHandle pursuit;
+        private bool pursuitStarted;
+        private bool scenarioStarted;
+        private bool emsRequested;
+        private bool attackStarted;
+        private bool ending;
+        private int acceptedAt;
+        private int scenarioTimer;
+
+        public override bool OnBeforeCalloutDisplayed()
+        {
+            configuration = PluginRuntime.Configuration;
+            var player = Game.LocalPlayer.Character;
+            scenePosition = FindStreetPosition(player.Position.Around(550f, 900f));
+            if (scenePosition == Vector3.Zero)
+            {
+                return false;
+            }
+
+            approximatePosition = scenePosition.Around(configuration.SearchRadius * 0.55f);
+            CalloutPosition = approximatePosition;
+            CalloutMessage = "Officer failed status checks";
+            CalloutAdvisory = "Respond to the last-known area and determine the officer's status.";
+            ShowCalloutAreaBlipBeforeAccepting(approximatePosition, configuration.SearchRadius);
+            AddMinimumDistanceCheck(configuration.MinimumCalloutDistance, scenePosition);
+            AddMaximumDistanceCheck(configuration.MaximumCalloutDistance, scenePosition);
+            Functions.PlayScannerAudioUsingPosition("ATTENTION_ALL_UNITS OFFICER_NEEDS_ASSISTANCE IN_OR_ON_POSITION UNITS_RESPOND_CODE_2", approximatePosition);
+            return base.OnBeforeCalloutDisplayed();
+        }
+
+        public override bool OnCalloutAccepted()
+        {
+            try
+            {
+                var selector = new ScenarioSelector(configuration.ScenarioWeights);
+                scenario = selector.Select(Random.Next(configuration.ScenarioWeights.Total));
+                acceptedAt = Environment.TickCount;
+
+                cruiser = Track(new Vehicle("police3", scenePosition, 0f));
+                if (!Exists(cruiser))
+                {
+                    return false;
+                }
+
+                cruiser.IsPersistent = true;
+                cruiser.IsEngineOn = true;
+                cruiser.IsSirenOn = true;
+                NativeFunction.Natives.SET_VEHICLE_DOOR_OPEN(cruiser, 0, false, false);
+                cluePosition = cruiser.GetOffsetPosition(new Vector3(-2.5f, -4.5f, 0f));
+
+                searchBlip = Track(new Blip(approximatePosition, configuration.SearchRadius));
+                searchBlip.Color = Color.Yellow;
+                searchBlip.Alpha = 0.45f;
+                searchBlip.Name = "Officer's Last-Known Area";
+                searchBlip.EnableRoute(Color.Yellow);
+
+                Game.DisplayNotification("~b~Dispatch:~s~ The officer's exact location is unknown. Search the highlighted area.");
+                Main.Log("Abandoned Police Cruiser accepted; investigative scene created.");
+                return base.OnCalloutAccepted();
+            }
+            catch (Exception exception)
+            {
+                Main.Log("Callout setup failed: " + exception);
+                CleanUp();
+                return false;
+            }
+        }
+
+        public override void OnCalloutNotAccepted()
+        {
+            CleanUp();
+            base.OnCalloutNotAccepted();
+        }
+
+        public override void Process()
+        {
+            base.Process();
+            if (ending)
+            {
+                return;
+            }
+
+            try
+            {
+                var player = Game.LocalPlayer.Character;
+                if (!Exists(player) || !player.IsAlive || Elapsed(acceptedAt) >= MaximumDurationMilliseconds)
+                {
+                    End();
+                    return;
+                }
+
+                switch (state.Stage)
+                {
+                    case DiscoveryStage.SearchArea:
+                        ProcessSearch(player);
+                        break;
+                    case DiscoveryStage.InspectCruiser:
+                        ProcessCruiserInspection(player);
+                        break;
+                    case DiscoveryStage.FindClue:
+                        ProcessClue(player);
+                        break;
+                    case DiscoveryStage.Scenario:
+                        ProcessScenario(player);
+                        break;
+                    case DiscoveryStage.Resolved:
+                        CompleteCallout();
+                        break;
+                }
+            }
+            catch (Exception exception)
+            {
+                Main.Log("Callout tick failed: " + exception);
+                End();
+            }
+        }
+
+        public override void End()
+        {
+            if (ending)
+            {
+                return;
+            }
+
+            ending = true;
+            CleanUp();
+            Main.Log("Abandoned Police Cruiser ended; owned resources released.");
+            base.End();
+        }
+
+        private void ProcessSearch(Ped player)
+        {
+            if (!Exists(cruiser) || player.DistanceTo(cruiser) > 32f)
+            {
+                return;
+            }
+
+            state.Update(new DiscoveryObservation { CruiserLocated = true });
+            DeleteBlip(ref searchBlip);
+            objectiveBlip = Track(new Blip(cruiser));
+            objectiveBlip.Color = Color.Blue;
+            objectiveBlip.Name = "Abandoned Police Cruiser";
+            Game.DisplayNotification("~b~Dispatch:~s~ Cruiser located. Inspect the vehicle and immediate area.");
+        }
+
+        private void ProcessCruiserInspection(Ped player)
+        {
+            if (!Exists(cruiser))
+            {
+                End();
+                return;
+            }
+
+            if (player.DistanceTo(cruiser) <= 6f)
+            {
+                Game.DisplayHelp("Press ~y~Y~s~ to inspect the abandoned cruiser.");
+                if (Game.IsKeyDown(Keys.Y))
+                {
+                    state.Update(new DiscoveryObservation { CruiserInspected = true });
+                    DeleteBlip(ref objectiveBlip);
+                    clueBlip = Track(new Blip(cluePosition));
+                    clueBlip.Color = Color.Orange;
+                    clueBlip.Name = "Possible Evidence";
+                    Game.DisplayNotification("The open door and running equipment suggest a sudden departure. Search nearby for evidence.");
+                }
+            }
+        }
+
+        private void ProcessClue(Ped player)
+        {
+            if (player.DistanceTo(cluePosition) > 4.5f)
+            {
+                return;
+            }
+
+            Game.DisplayHelp("Press ~y~Y~s~ to examine the scene evidence.");
+            if (!Game.IsKeyDown(Keys.Y))
+            {
+                return;
+            }
+
+            state.Update(new DiscoveryObservation { ClueInspected = true });
+            DeleteBlip(ref clueBlip);
+            InitializeScenario();
+        }
+
+        private void InitializeScenario()
+        {
+            if (scenarioStarted)
+            {
+                return;
+            }
+
+            scenarioStarted = true;
+            scenarioTimer = Environment.TickCount;
+            switch (scenario)
+            {
+                case ScenarioKind.FootPursuit:
+                    InitializeFootPursuit();
+                    break;
+                case ScenarioKind.OfficerInjured:
+                    InitializeInjuredOfficer();
+                    break;
+                case ScenarioKind.OfficerAbducted:
+                    InitializeAbduction();
+                    break;
+                case ScenarioKind.Ambush:
+                    InitializeAmbush();
+                    break;
+                case ScenarioKind.OfficerNeedsAssistance:
+                    InitializeAssistance();
+                    break;
+                case ScenarioKind.FalseAlarm:
+                    InitializeFalseAlarm();
+                    break;
+            }
+        }
+
+        private void ProcessScenario(Ped player)
+        {
+            switch (scenario)
+            {
+                case ScenarioKind.FootPursuit:
+                    ProcessFootPursuit(player);
+                    break;
+                case ScenarioKind.OfficerInjured:
+                    ProcessInjuredOfficer(player);
+                    break;
+                case ScenarioKind.OfficerAbducted:
+                    ProcessAbduction(player);
+                    break;
+                case ScenarioKind.Ambush:
+                    ProcessAmbush(player);
+                    break;
+                case ScenarioKind.OfficerNeedsAssistance:
+                    ProcessAssistance(player);
+                    break;
+                case ScenarioKind.FalseAlarm:
+                    ProcessFalseAlarm(player);
+                    break;
+            }
+        }
+
+        private void InitializeFootPursuit()
+        {
+            var officerPosition = FindStreetPosition(scenePosition.Around(95f, 145f));
+            officer = SpawnOfficer(officerPosition);
+            suspect = SpawnHostile("g_m_y_lost_01", officerPosition.Around(12f));
+            if (!Exists(officer) || !Exists(suspect))
+            {
+                End();
+                return;
+            }
+
+            NativeFunction.Natives.TASK_GO_TO_ENTITY(officer, suspect, -1, 5f, 3.2f, 1073741824, 0);
+            NativeFunction.Natives.TASK_SMART_FLEE_PED(suspect, officer, 500f, -1, false, false);
+            objectiveBlip = Track(new Blip(officerPosition, 55f));
+            objectiveBlip.Color = Color.Yellow;
+            objectiveBlip.Name = "Search for the Officer";
+            Game.DisplayNotification("Distant shouting was reported nearby. Search on foot for the missing officer.");
+        }
+
+        private void ProcessFootPursuit(Ped player)
+        {
+            if (IsNeutralized(suspect))
+            {
+                ResolveOutcome("The suspect is no longer a threat and the officer is safe.");
+                return;
+            }
+
+            if (!pursuitStarted && Exists(officer) && player.DistanceTo(officer) < 70f)
+            {
+                DeleteBlip(ref objectiveBlip);
+                pursuit = Functions.CreatePursuit();
+                Functions.AddPedToPursuit(pursuit, suspect);
+                Functions.SetPursuitIsActiveForPlayer(pursuit, true);
+                pursuitStarted = true;
+                Game.DisplayNotification("~b~Dispatch:~s~ Officer located in a foot pursuit. Assist with the apprehension.");
+            }
+
+            if (pursuitStarted && !Functions.IsPursuitStillRunning(pursuit))
+            {
+                ResolveOutcome("The pursuit has concluded and the officer is accounted for.");
+            }
+        }
+
+        private void InitializeInjuredOfficer()
+        {
+            var officerPosition = scenePosition.Around(65f, 105f);
+            officer = SpawnOfficer(officerPosition);
+            if (!Exists(officer))
+            {
+                End();
+                return;
+            }
+
+            officer.Health = 35;
+            officer.IsInvincible = true;
+            NativeFunction.Natives.TASK_START_SCENARIO_IN_PLACE(officer, "WORLD_HUMAN_SUNBATHE_BACK", 0, true);
+            objectiveBlip = Track(new Blip(officerPosition, 45f));
+            objectiveBlip.Color = Color.Yellow;
+            objectiveBlip.Name = "Search for the Officer";
+
+            if (Random.Next(100) < 55)
+            {
+                suspect = SpawnHostile("g_m_y_mexgoon_02", officerPosition.Around(35f, 55f));
+            }
+
+            Game.DisplayNotification("Signs of a confrontation lead away from the cruiser. Search the surrounding area.");
+        }
+
+        private void ProcessInjuredOfficer(Ped player)
+        {
+            if (Exists(suspect) && !attackStarted && player.DistanceTo(suspect) < 45f)
+            {
+                attackStarted = true;
+                NativeFunction.Natives.TASK_COMBAT_PED(suspect, player, 0, 16);
+            }
+
+            if (!Exists(officer))
+            {
+                End();
+                return;
+            }
+
+            if (player.DistanceTo(officer) > 7f)
+            {
+                return;
+            }
+
+            DeleteBlip(ref objectiveBlip);
+            if (!IsNeutralized(suspect))
+            {
+                Game.DisplayHelp("Secure the scene before requesting medical aid.");
+                return;
+            }
+
+            if (!emsRequested)
+            {
+                Game.DisplayHelp("Press ~y~Y~s~ to request EMS for the injured officer.");
+                if (Game.IsKeyDown(Keys.Y))
+                {
+                    Functions.RequestBackup(officer.Position, EBackupResponseType.Code3, EBackupUnitType.Ambulance, string.Empty, false, false);
+                    emsRequested = true;
+                    scenarioTimer = Environment.TickCount;
+                    Game.DisplayNotification("~b~Dispatch:~s~ EMS is responding. Maintain scene security.");
+                }
+                return;
+            }
+
+            if (Elapsed(scenarioTimer) >= 12000)
+            {
+                officer.IsInvincible = false;
+                ResolveOutcome("EMS has reached the secured scene.");
+            }
+        }
+
+        private void InitializeAbduction()
+        {
+            var vehiclePosition = FindStreetPosition(scenePosition.Around(420f, 650f));
+            suspectVehicle = Track(new Vehicle("stanier", vehiclePosition, 0f));
+            if (!Exists(suspectVehicle))
+            {
+                End();
+                return;
+            }
+
+            suspectVehicle.IsPersistent = true;
+            suspect = SpawnHostile("g_m_y_ballaeast_01", vehiclePosition);
+            officer = SpawnOfficer(vehiclePosition);
+            if (!Exists(suspect) || !Exists(officer))
+            {
+                End();
+                return;
+            }
+
+            suspect.WarpIntoVehicle(suspectVehicle, -1);
+            officer.WarpIntoVehicle(suspectVehicle, 0);
+            officer.IsInvincible = true;
+            NativeFunction.Natives.TASK_VEHICLE_DRIVE_WANDER(suspect, suspectVehicle, 18f, 786603);
+
+            var boloCenter = vehiclePosition.Around(90f);
+            objectiveBlip = Track(new Blip(boloCenter, 220f));
+            objectiveBlip.Color = Color.Yellow;
+            objectiveBlip.Name = "BOLO Search Area";
+            objectiveBlip.EnableRoute(Color.Yellow);
+            Game.DisplayNotification("~b~Dispatch:~s~ Evidence indicates another vehicle left the area. BOLO for a dark sedan occupied by two people.");
+        }
+
+        private void ProcessAbduction(Ped player)
+        {
+            if (!Exists(suspectVehicle) || !Exists(officer))
+            {
+                End();
+                return;
+            }
+
+            if (!pursuitStarted && player.DistanceTo(suspectVehicle) < 90f)
+            {
+                DeleteBlip(ref objectiveBlip);
+                objectiveBlip = Track(new Blip(suspectVehicle));
+                objectiveBlip.Color = Color.Red;
+                objectiveBlip.Name = "BOLO Vehicle";
+                pursuit = Functions.CreatePursuit();
+                Functions.AddPedToPursuit(pursuit, suspect);
+                Functions.SetPursuitIsActiveForPlayer(pursuit, true);
+                pursuitStarted = true;
+                Game.DisplayNotification("~b~Dispatch:~s~ Possible match located. The vehicle is failing to yield.");
+            }
+
+            if (!pursuitStarted || Functions.IsPursuitStillRunning(pursuit))
+            {
+                return;
+            }
+
+            if (player.DistanceTo(suspectVehicle) > 30f)
+            {
+                Game.DisplayHelp("Locate and secure the stopped vehicle to rescue the officer.");
+                return;
+            }
+
+            if (officer.IsInVehicle(suspectVehicle, false))
+            {
+                NativeFunction.Natives.TASK_LEAVE_VEHICLE(officer, suspectVehicle, 0);
+                Game.DisplayHelp("Secure the vehicle while the officer gets clear.");
+                return;
+            }
+
+            officer.IsInvincible = false;
+            ResolveOutcome("The abducted officer has been recovered safely.");
+        }
+
+        private void InitializeAmbush()
+        {
+            var first = SpawnHostile("g_m_y_salvagoon_01", scenePosition.Around(38f, 52f));
+            var second = SpawnHostile("g_m_y_salvagoon_02", scenePosition.Around(45f, 65f));
+            if (!Exists(first) || !Exists(second))
+            {
+                End();
+                return;
+            }
+
+            first.Inventory.GiveNewWeapon("WEAPON_PISTOL", 120, true);
+            second.Inventory.GiveNewWeapon("WEAPON_SAWNOFFSHOTGUN", 40, true);
+            NativeFunction.Natives.TASK_COMBAT_PED(first, Game.LocalPlayer.Character, 0, 16);
+            NativeFunction.Natives.TASK_COMBAT_PED(second, Game.LocalPlayer.Character, 0, 16);
+            attackStarted = true;
+            Game.DisplayNotification("Movement nearby—take cover!");
+            Functions.RequestBackup(scenePosition, EBackupResponseType.Code3, EBackupUnitType.LocalUnit, string.Empty, false, false);
+        }
+
+        private void ProcessAmbush(Ped player)
+        {
+            if (AllHostilesNeutralized())
+            {
+                ResolveOutcome("The scene is secure. No officer was present at the ambush site.");
+            }
+        }
+
+        private void InitializeAssistance()
+        {
+            var officerPosition = scenePosition.Around(95f, 135f);
+            officer = SpawnOfficer(officerPosition);
+            if (!Exists(officer))
+            {
+                End();
+                return;
+            }
+
+            officer.Inventory.GiveNewWeapon("WEAPON_PISTOL", 120, true);
+            for (var index = 0; index < 3; index++)
+            {
+                var hostile = SpawnHostile(index == 0 ? "g_m_y_famca_01" : "g_m_y_famdnf_01", officerPosition.Around(8f, 16f));
+                if (Exists(hostile))
+                {
+                    hostile.Inventory.GiveNewWeapon(index == 0 ? "WEAPON_PISTOL" : "WEAPON_KNIFE", 80, true);
+                    NativeFunction.Natives.TASK_COMBAT_PED(hostile, officer, 0, 16);
+                }
+            }
+            NativeFunction.Natives.TASK_COMBAT_HATED_TARGETS_AROUND_PED(officer, 40f, 0);
+            objectiveBlip = Track(new Blip(officerPosition, 55f));
+            objectiveBlip.Color = Color.Yellow;
+            objectiveBlip.Name = "Reported Disturbance";
+            Game.DisplayNotification("Shouting and gunfire are coming from nearby. Locate the officer and assist.");
+        }
+
+        private void ProcessAssistance(Ped player)
+        {
+            if (Exists(officer) && player.DistanceTo(officer) < 65f)
+            {
+                DeleteBlip(ref objectiveBlip);
+            }
+
+            if (AllHostilesNeutralized())
+            {
+                ResolveOutcome("All suspects are contained and the officer no longer needs assistance.");
+            }
+        }
+
+        private void InitializeFalseAlarm()
+        {
+            var officerPosition = scenePosition.Around(85f, 125f);
+            officer = SpawnOfficer(officerPosition);
+            if (!Exists(officer))
+            {
+                End();
+                return;
+            }
+
+            NativeFunction.Natives.TASK_GO_STRAIGHT_TO_COORD(officer, scenePosition.X, scenePosition.Y, scenePosition.Z, 1.4f, -1, 0f, 0f);
+            objectiveBlip = Track(new Blip(officerPosition, 50f));
+            objectiveBlip.Color = Color.Yellow;
+            objectiveBlip.Name = "Faint Radio Signal";
+            Game.DisplayNotification("A weak portable-radio transmission is breaking through nearby.");
+        }
+
+        private void ProcessFalseAlarm(Ped player)
+        {
+            if (!Exists(officer))
+            {
+                End();
+                return;
+            }
+
+            if (player.DistanceTo(officer) > 7f)
+            {
+                return;
+            }
+
+            DeleteBlip(ref objectiveBlip);
+            Game.DisplayHelp("Press ~y~Y~s~ to speak with the officer.");
+            if (Game.IsKeyDown(Keys.Y))
+            {
+                Game.DisplaySubtitle("~b~Officer:~s~ My portable died during a foot check. The cruiser radio must have failed too. I'm okay.", 7000);
+                ResolveOutcome("The officer is safe; equipment failure caused the missed status checks.");
+            }
+        }
+
+        private void ResolveOutcome(string message)
+        {
+            Game.DisplayNotification("~b~Dispatch:~s~ " + message);
+            state.Update(new DiscoveryObservation { OutcomeResolved = true });
+        }
+
+        private void CompleteCallout()
+        {
+            Game.DisplayNotification("~g~Code 4.~s~ All units may clear the call.");
+            End();
+        }
+
+        private Ped SpawnOfficer(Vector3 position)
+        {
+            var ped = Track(new Ped("s_m_y_cop_01", position, 0f));
+            if (Exists(ped))
+            {
+                ped.IsPersistent = true;
+                Functions.SetPedAsCop(ped);
+            }
+            return ped;
+        }
+
+        private Ped SpawnHostile(string model, Vector3 position)
+        {
+            var ped = Track(new Ped(model, position, 0f));
+            if (Exists(ped))
+            {
+                ped.IsPersistent = true;
+                hostileSuspects.Add(ped);
+            }
+            return ped;
+        }
+
+        private bool AllHostilesNeutralized()
+        {
+            if (hostileSuspects.Count == 0)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < hostileSuspects.Count; index++)
+            {
+                if (!IsNeutralized(hostileSuspects[index]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool IsNeutralized(Ped ped)
+        {
+            return !Exists(ped) || !ped.IsAlive || NativeFunction.Natives.IS_PED_CUFFED<bool>(ped);
+        }
+
+        private static Vector3 FindStreetPosition(Vector3 candidate)
+        {
+            Vector3 streetPosition;
+            float heading;
+            if (NativeFunction.Natives.GET_CLOSEST_VEHICLE_NODE_WITH_HEADING<bool>(candidate.X, candidate.Y, candidate.Z,
+                out streetPosition, out heading, 1, 3f, 0f))
+            {
+                return streetPosition;
+            }
+            return candidate;
+        }
+
+        private T Track<T>(T entity) where T : Entity
+        {
+            var ped = entity as Ped;
+            if (ped != null)
+            {
+                peds.Add(ped);
+            }
+            var vehicle = entity as Vehicle;
+            if (vehicle != null)
+            {
+                vehicles.Add(vehicle);
+            }
+            return entity;
+        }
+
+        private Blip Track(Blip blip)
+        {
+            blips.Add(blip);
+            return blip;
+        }
+
+        private void CleanUp()
+        {
+            if (pursuitStarted && Functions.IsPursuitStillRunning(pursuit))
+            {
+                Functions.ForceEndPursuit(pursuit);
+            }
+
+            for (var index = 0; index < blips.Count; index++)
+            {
+                if (blips[index] != null && blips[index].Exists())
+                {
+                    blips[index].Delete();
+                }
+            }
+            blips.Clear();
+
+            for (var index = 0; index < peds.Count; index++)
+            {
+                if (Exists(peds[index]))
+                {
+                    peds[index].Delete();
+                }
+            }
+            peds.Clear();
+
+            for (var index = 0; index < vehicles.Count; index++)
+            {
+                if (Exists(vehicles[index]))
+                {
+                    vehicles[index].Delete();
+                }
+            }
+            vehicles.Clear();
+        }
+
+        private void DeleteBlip(ref Blip blip)
+        {
+            if (blip != null && blip.Exists())
+            {
+                blip.Delete();
+            }
+            blip = null;
+        }
+
+        private static bool Exists(Entity entity)
+        {
+            return entity != null && entity.Exists();
+        }
+
+        private static int Elapsed(int startedAt)
+        {
+            return unchecked(Environment.TickCount - startedAt);
+        }
+    }
+}

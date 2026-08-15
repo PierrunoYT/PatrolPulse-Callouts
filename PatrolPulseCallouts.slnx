@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/PatrolPulseCallouts.Core/PatrolPulseCallouts.Core.csproj" />
+  <Project Path="src/PatrolPulseCallouts.Lspdfr/PatrolPulseCallouts.Lspdfr.csproj" />
+  <Project Path="tests/PatrolPulseCallouts.Core.SmokeTests/PatrolPulseCallouts.Core.SmokeTests.csproj" />
+</Solution>
