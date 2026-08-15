@@ -122,6 +122,7 @@ Read the local XML documentation before introducing an LSPDFR or RPH API call. P
 These are recurring defect sources; violating them produces bugs that compile, pass the smoke tests, and only appear in game.
 
 - Never position a spawn with `Vector3.Around`; it displaces the Z axis and drops peds into geometry or mid-air. Offset with `Around2D` and resolve onto walkable ground (`GET_SAFE_COORD_FOR_PED`, flag `16`, falling back to `World.GetGroundZ`). Use `GET_CLOSEST_VEHICLE_NODE_WITH_HEADING` for vehicles.
+- Do not ground-place a prop the player is far from. `PLACE_OBJECT_ON_GROUND_PROPERLY` and `World.GetGroundZ` need streamed collision, and the accepted scene is created hundreds of metres away, so a prop placed then hangs in mid-air. Create it once the player reaches the scene, then freeze it so physics cannot roll it away from its blip.
 - Release surviving entities with `Dismiss()` on a successful resolution; the player is standing in the scene and `Delete()` makes them pop out of existence. `Delete()` stays correct for declines, timeouts, and setup failures.
 - Do not let a resolution and its cleanup land on the same tick as dialogue or a notification the player still needs to read.
 - `Process` runs every tick. Guard ped tasks behind a flag so they are issued once, and throttle `Game.DisplayHelp`; re-issuing either every frame restarts it perpetually.

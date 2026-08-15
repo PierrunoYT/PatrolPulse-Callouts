@@ -113,15 +113,8 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
                 // Far enough from the cruiser that locating it is a real search step rather than
                 // something the player is already standing on after inspecting the vehicle.
+                // The prop itself is created once the player reaches the scene; see SpawnClueProp.
                 cluePosition = FindPedPosition(cruiser.GetOffsetPosition(new Vector3(0f, -14f, 0f)), 0f, 6f);
-                clueProp = Track(new Rage.Object("prop_cs_hand_radio", cluePosition));
-                if (Exists(clueProp))
-                {
-                    clueProp.IsPersistent = true;
-                    clueProp.Position = cluePosition;
-                    NativeFunction.Natives.PLACE_OBJECT_ON_GROUND_PROPERLY(clueProp);
-                    cluePosition = clueProp.Position;
-                }
 
                 searchBlip = Track(new Blip(approximatePosition, configuration.SearchRadius));
                 searchBlip.Color = Color.Yellow;
@@ -211,11 +204,45 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             }
 
             state.Update(new DiscoveryObservation { CruiserLocated = true });
+            SpawnClueProp();
             DeleteBlip(ref searchBlip);
             objectiveBlip = Track(new Blip(cruiser));
             objectiveBlip.Color = Color.Blue;
             objectiveBlip.Name = "Abandoned Police Cruiser";
             Game.DisplayNotification("~b~Dispatch:~s~ Cruiser located. Inspect the vehicle and immediate area.");
+        }
+
+        /// <summary>
+        /// Creates the discarded radio once the player is at the scene.
+        /// Ground placement needs streamed collision, and at acceptance the player is still several
+        /// hundred metres away, so a prop created then is left hanging in mid-air. The prop is also
+        /// frozen once settled, otherwise physics can roll it away from its blip or sink it.
+        /// </summary>
+        private void SpawnClueProp()
+        {
+            if (clueProp != null)
+            {
+                return;
+            }
+
+            clueProp = Track(new Rage.Object("prop_cs_hand_radio", cluePosition));
+            if (!Exists(clueProp))
+            {
+                return;
+            }
+
+            clueProp.IsPersistent = true;
+
+            var groundZ = World.GetGroundZ(cluePosition, false, false);
+            if (groundZ.HasValue)
+            {
+                clueProp.Position = new Vector3(cluePosition.X, cluePosition.Y, groundZ.Value);
+            }
+
+            NativeFunction.Natives.PLACE_OBJECT_ON_GROUND_PROPERLY(clueProp);
+            clueProp.IsVisible = true;
+            clueProp.IsPositionFrozen = true;
+            cluePosition = clueProp.Position;
         }
 
         private void ProcessCruiserInspection(Ped player)
