@@ -1,11 +1,12 @@
 # ---------------------------------------------------------------
-# Officer Down System
+# PatrolPulse Callouts
 #
 # Note: dist/ is intentionally NOT ignored. The installable payload
 # under dist/Plugins/LSPDFR and the packaged archives under
 # dist/release are release artifacts and are meant to be tracked.
 # Do not add the usual [Rr]elease/ or [Dd]ebug/ patterns here —
-# they would swallow dist/release/.
+# they would swallow dist/release/. For the same reason, do not add
+# a blanket *.zip or *.dll rule.
 # ---------------------------------------------------------------
 
 # .NET build output
@@ -72,6 +73,22 @@ project.fragment.lock.json
 *.rej
 *.swp
 *~
+
+# Decompiled third-party assemblies.
+# LSPDFR and RAGE Plugin Hook are proprietary; their decompiled source is not
+# ours to redistribute, and committing it would be a problem for a file
+# published on LCPDFR. Regenerate locally when needed:
+#   ilspycmd -o <out> -p "<GTA V>/Plugins/LSPD First Response.dll"
+*_decomp/
+*_decompiled/
+decompiled/
+ilspy_out/
+
+# Game and mod runtime logs copied in for diagnosis
+RagePluginHook.log
+ScriptHookV.log
+asiloader.log
+*.dmp
 
 # Local agent, tooling, and environment state
 .claude/
