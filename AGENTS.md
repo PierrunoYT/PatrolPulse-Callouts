@@ -152,6 +152,19 @@ Build against the installed API with:
 dotnet build PatrolPulseCallouts.slnx --configuration Release --no-restore -p:GtaVRoot="D:/SteamLibrary/steamapps/common/Grand Theft Auto V Enhanced"
 ```
 
+## Release Packaging
+
+Every new release gets its own versioned folder and zip archive under `dist/release/`, built from `dist/Plugins/LSPDFR`:
+
+```text
+dist/release/PatrolPulseCallouts-v<version>/Plugins/LSPDFR/PatrolPulseCallouts.dll
+dist/release/PatrolPulseCallouts-v<version>/Plugins/LSPDFR/PatrolPulseCallouts.Core.dll
+dist/release/PatrolPulseCallouts-v<version>/Plugins/LSPDFR/PatrolPulseCallouts.ini
+dist/release/PatrolPulseCallouts-v<version>.zip
+```
+
+`<version>` matches the `Version` constant in `src/PatrolPulseCallouts.Lspdfr/Main.cs`. Create the versioned folder and zip whenever that constant changes (a release), not on every incidental fix to an already-released version. Never overwrite a previously released version's folder or zip; each version is immutable once created.
+
 ## Verification
 
 For every permanent behavior change:
@@ -168,5 +181,7 @@ For every permanent behavior change:
 5. Copy release artifacts to both `dist/Plugins/LSPDFR` and the local Enhanced installation.
 6. Compare hashes between build, distribution, and installed copies.
 7. Restart LSPDFR and require the explicit PatrolPulse initialization and callout-registration log entry.
+8. If the `Version` constant changed, package the release per **Release Packaging** above.
+9. Commit the change. Every change that reaches this point (build clean, smoke tests pass) gets its own commit before moving to the next task — do not batch unrelated changes together or leave verified work uncommitted.
 
 Do not claim in-game loading or behavior from build success, assembly discovery, or unit tests alone.
