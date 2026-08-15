@@ -84,13 +84,15 @@ The callout owns every entity and blip it spawns. Track them immediately and rel
 
 ## API Documentation
 
-The local API references targeting LSPDFR Build 9695 and the accompanying RPH SDK are:
+The API references targeting LSPDFR Build 9695 and the accompanying RPH SDK live outside version control, because they are not ours to redistribute. Place them at:
 
 ```text
 lspdfr_049_9695_dev/LSPD First Response.XML
 lspdfr_049_9695_dev/RagePluginHookSDK.xml
 lspdfr_049_9695_dev/RagePluginHookSDK.dll
 ```
+
+The LSPDFR XML comes from the LSPDFR developer kit and the RPH SDK from ragepluginhook.net. Neither is needed to build: LSPDFR resolves from `$(GtaVRoot)/Plugins` and RAGE Plugin Hook comes from NuGet. The XML is also thin — it documents signatures but none of the behaviour recorded in the guide below, which was established by reading the shipped assemblies.
 
 The repository guide is:
 

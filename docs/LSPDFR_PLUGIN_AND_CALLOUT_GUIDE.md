@@ -247,7 +247,7 @@ Arrival is also slower than it looks — an ambulance can take 20 seconds or mor
 
 ## Local API references
 
-The checked-in references target LSPDFR Build 9695 and the accompanying RPH SDK:
+These references target LSPDFR Build 9695 and the accompanying RPH SDK. They are not in version control, since they belong to G17 Media and the RPH authors. Obtain the LSPDFR XML from the LSPDFR developer kit and the SDK from ragepluginhook.net, then place them at:
 
 ```text
 lspdfr_049_9695_dev/LSPD First Response.XML
@@ -255,7 +255,11 @@ lspdfr_049_9695_dev/RagePluginHookSDK.xml
 lspdfr_049_9695_dev/RagePluginHookSDK.dll
 ```
 
-Read these before adding an API call. Prefer documented managed APIs; use `NativeFunction.Natives` only when no managed equivalent exists.
+Neither is required to build. LSPDFR resolves from `$(GtaVRoot)/Plugins/LSPD First Response.dll` and RAGE Plugin Hook comes from the `RagePluginHook` NuGet package.
+
+Read them before adding an API call. Prefer documented managed APIs; use `NativeFunction.Natives` only when no managed equivalent exists.
+
+Be aware the LSPDFR XML documents signatures only. Every behavioural constraint in this guide — the registration timing, the `IS_POINT_ON_ROAD` guard on scanner audio, medics filtering on `IsDead` — is absent from it and was established by reading the shipped assembly.
 
 ## Build and test
 

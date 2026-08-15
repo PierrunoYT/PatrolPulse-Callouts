@@ -74,6 +74,12 @@ project.fragment.lock.json
 *.swp
 *~
 
+# Local third-party API reference, not ours to redistribute.
+# Obtain the LSPDFR API XML from the LSPDFR developer kit, and the RAGE Plugin
+# Hook SDK from ragepluginhook.net. Neither is needed to build: LSPDFR resolves
+# from $(GtaVRoot)/Plugins and RAGE Plugin Hook comes from NuGet.
+lspdfr_049_9695_dev/
+
 # Decompiled third-party assemblies.
 # LSPDFR and RAGE Plugin Hook are proprietary; their decompiled source is not
 # ours to redistribute, and committing it would be a problem for a file

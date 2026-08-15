@@ -126,7 +126,7 @@ src/PatrolPulseCallouts.Lspdfr/
 tests/PatrolPulseCallouts.Core.SmokeTests/
 dist/Plugins/LSPDFR/                   Installable release artifacts
 dist/release/                          Versioned release folders and zips
-lspdfr_049_9695_dev/                   Local LSPDFR and RPH API references
+lspdfr_049_9695_dev/                   Local LSPDFR and RPH API references (not in version control)
 ```
 
 ## Verification boundary
