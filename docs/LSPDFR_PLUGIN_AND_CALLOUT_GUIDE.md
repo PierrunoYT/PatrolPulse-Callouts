@@ -231,6 +231,20 @@ Functions.RequestBackup(
 
 Medical response must be gated on scene safety.
 
+`RequestBackup` returns the responding `Vehicle`. Hold that reference to detect arrival, but never track, dismiss, or delete it or its occupants — they belong to LSPDFR.
+
+### Medics only attend dead peds
+
+LSPDFR's medic task filters candidates on `Entity.IsDead`. A ped that merely *looks* incapacitated — low health, invincible, playing a slumped or collapsed scenario — is skipped, and the task aborts with:
+
+```text
+Aborting MedicInvestigate: There was nothing for the medics to do.
+```
+
+An injured ped the player is meant to rescue cannot be dead, so its treatment has to be staged directly: wait for the ambulance to reach the casualty, walk a paramedic over, and start `CODE_HUMAN_MEDIC_TEND_TO_DEAD` on them. Clear the borrowed medic's tasks afterwards to hand them back.
+
+Arrival is also slower than it looks — an ambulance can take 20 seconds or more just to begin its approach. Gate the outcome on the vehicle's distance to the casualty, never on a fixed timer from the request.
+
 ## Local API references
 
 The checked-in references target LSPDFR Build 9695 and the accompanying RPH SDK:

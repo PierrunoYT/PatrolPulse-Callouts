@@ -22,6 +22,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private const int EmsOnSceneDistance = 35;
         private const int EmsTreatmentMilliseconds = 20000;
         private const int EmsTimeoutMilliseconds = 90000;
+        private const int EmsOnSceneTimeoutMilliseconds = 45000;
 
         private readonly List<Ped> peds = new List<Ped>();
         private readonly List<Vehicle> vehicles = new List<Vehicle>();
@@ -48,9 +49,14 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool scenarioStarted;
         private bool emsRequested;
         private bool emsOnScene;
+        private bool medicApproaching;
+        private bool medicTreating;
         private int emsArrivedAt;
+        private int treatmentStartedAt;
         /// <summary>Owned by LSPDFR; never tracked, released, or deleted by this callout.</summary>
         private Vehicle ambulance;
+        /// <summary>Owned by LSPDFR; never tracked, released, or deleted by this callout.</summary>
+        private Ped medic;
         private bool attackStarted;
         private bool falseAlarmDialogueStarted;
         private bool officerFacingPlayer;
@@ -429,21 +435,109 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 {
                     emsOnScene = true;
                     emsArrivedAt = Environment.TickCount;
+                    medic = FindMedic();
                     Game.DisplayNotification("~b~Dispatch:~s~ Paramedics are on scene. Give them room to work.");
                 }
                 else if (Elapsed(scenarioTimer) >= EmsTimeoutMilliseconds)
                 {
-                    officer.IsInvincible = false;
-                    ResolveOutcome("The officer has been handed over to responding medical units.");
+                    CompleteMedicalResponse("The officer has been handed over to responding medical units.");
                 }
                 return;
             }
 
-            if (Elapsed(emsArrivedAt) >= EmsTreatmentMilliseconds)
+            DirectMedicToOfficer();
+
+            if ((medicTreating && Elapsed(treatmentStartedAt) >= EmsTreatmentMilliseconds)
+                || Elapsed(emsArrivedAt) >= EmsOnSceneTimeoutMilliseconds)
+            {
+                CompleteMedicalResponse("Paramedics have taken over the officer's care.");
+            }
+        }
+
+        /// <summary>
+        /// Picks the paramedic closest to the officer out of the responding ambulance.
+        /// The vehicle and its occupants belong to LSPDFR and are never released by this callout.
+        /// </summary>
+        private Ped FindMedic()
+        {
+            if (!Exists(ambulance) || !Exists(officer))
+            {
+                return null;
+            }
+
+            Ped closest = null;
+            var closestDistance = float.MaxValue;
+            var occupants = ambulance.Occupants;
+            for (var index = 0; index < occupants.Length; index++)
+            {
+                var candidate = occupants[index];
+                if (!Exists(candidate) || !candidate.IsAlive)
+                {
+                    continue;
+                }
+
+                var distance = candidate.DistanceTo(officer);
+                if (distance < closestDistance)
+                {
+                    closest = candidate;
+                    closestDistance = distance;
+                }
+            }
+
+            return closest;
+        }
+
+        /// <summary>
+        /// Walks the paramedic over to the officer and starts a treatment scenario.
+        /// LSPDFR's own medics only attend peds whose <c>IsDead</c> flag is set. This officer is
+        /// deliberately alive and invincible so the player can rescue him, and only looks
+        /// unresponsive because of his slumped scenario, so LSPDFR skips him with
+        /// "There was nothing for the medics to do". The treatment is therefore staged here.
+        /// </summary>
+        private void DirectMedicToOfficer()
+        {
+            if (medicTreating || !Exists(medic) || !Exists(officer))
+            {
+                return;
+            }
+
+            // Let LSPDFR's own dismount finish before taking over the ped.
+            if (Exists(ambulance) && medic.IsInVehicle(ambulance, false))
+            {
+                return;
+            }
+
+            if (medic.DistanceTo(officer) > 2.5f)
+            {
+                if (!medicApproaching)
+                {
+                    NativeFunction.Natives.TASK_GO_TO_ENTITY(medic, officer, -1, 1.5f, 2f, 1073741824, 0);
+                    medicApproaching = true;
+                }
+                return;
+            }
+
+            NativeFunction.Natives.TASK_TURN_PED_TO_FACE_ENTITY(medic, officer, 1000);
+            NativeFunction.Natives.TASK_START_SCENARIO_IN_PLACE(medic, "CODE_HUMAN_MEDIC_TEND_TO_DEAD", 0, true);
+            medicTreating = true;
+            treatmentStartedAt = Environment.TickCount;
+            Game.DisplayNotification("~b~Dispatch:~s~ A paramedic is treating the officer.");
+        }
+
+        private void CompleteMedicalResponse(string message)
+        {
+            if (Exists(officer))
             {
                 officer.IsInvincible = false;
-                ResolveOutcome("Paramedics have taken over the officer's care.");
             }
+
+            // Hand the borrowed medic back to LSPDFR rather than leaving our task on them.
+            if (Exists(medic))
+            {
+                NativeFunction.Natives.CLEAR_PED_TASKS(medic);
+            }
+
+            ResolveOutcome(message);
         }
 
         private void InitializeAbduction()
