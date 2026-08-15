@@ -2,7 +2,7 @@
 
 ## Product Direction
 
-PatrolPulse Callouts is an **LSPDFR callout plugin**. It replaces the former Officer Down background-detection system; do not restore nearby-officer monitoring, automatic incapacitation detection, or OfficerDown namespaces, assemblies, configuration, deployment paths, or runtime concepts.
+PatrolPulse Callouts is an **LSPDFR callout plugin**. Everything it does happens inside an accepted callout. Do not add background world monitoring, automatic incident detection, or any always-on system that runs outside the callout lifecycle.
 
 The v0.1 flagship callout is **Abandoned Police Cruiser**. Build this callout deeply before adding another callout.
 

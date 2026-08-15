@@ -21,10 +21,6 @@ First release. One deep investigative LSPDFR callout.
 - Deterministic core smoke scenarios covering ordered discovery, resolution, outcome reachability, and ambush weighting.
 - Installable release artifacts under `dist/Plugins/LSPDFR`, and versioned release folders and archives under `dist/release`.
 
-### Removed
-
-- The former Officer Down background detection and automatic response system, along with its namespaces, assemblies, configuration, commands, and deployment paths.
-
 ### Known verification boundary
 
 - The release build completes with zero warnings and zero errors, and all core smoke scenarios pass.
