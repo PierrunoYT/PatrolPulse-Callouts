@@ -23,6 +23,8 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private const int EmsTreatmentMilliseconds = 20000;
         private const int EmsTimeoutMilliseconds = 90000;
         private const int EmsOnSceneTimeoutMilliseconds = 45000;
+        private const int BoloRefreshMilliseconds = 25000;
+        private const float BoloSearchRadius = 200f;
 
         private readonly List<Ped> peds = new List<Ped>();
         private readonly List<Vehicle> vehicles = new List<Vehicle>();
@@ -53,6 +55,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool medicTreating;
         private int emsArrivedAt;
         private int treatmentStartedAt;
+        private int boloRefreshedAt;
         /// <summary>Owned by LSPDFR; never tracked, released, or deleted by this callout.</summary>
         private Vehicle ambulance;
         /// <summary>Owned by LSPDFR; never tracked, released, or deleted by this callout.</summary>
@@ -542,7 +545,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
         private void InitializeAbduction()
         {
-            var vehiclePosition = FindStreetPosition(scenePosition.Around(420f, 650f));
+            var vehiclePosition = FindStreetPosition(scenePosition.Around2D(420f, 650f));
             suspectVehicle = Track(new Vehicle("stanier", vehiclePosition, 0f));
             if (!Exists(suspectVehicle))
             {
@@ -564,12 +567,22 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             officer.IsInvincible = true;
             NativeFunction.Natives.TASK_VEHICLE_DRIVE_WANDER(suspect, suspectVehicle, 18f, 786603);
 
-            var boloCenter = vehiclePosition.Around2D(90f);
-            objectiveBlip = Track(new Blip(boloCenter, 220f));
+            ShowBoloArea(vehiclePosition.Around2D(90f));
+            Game.DisplayNotification("~b~Dispatch:~s~ Evidence indicates another vehicle left the area. BOLO for a dark sedan occupied by two people.");
+        }
+
+        /// <summary>
+        /// Moves the BOLO search area to a fresh sighting and restarts the route to it.
+        /// </summary>
+        private void ShowBoloArea(Vector3 center)
+        {
+            boloRefreshedAt = Environment.TickCount;
+            DeleteBlip(ref objectiveBlip);
+            objectiveBlip = Track(new Blip(center, BoloSearchRadius));
             objectiveBlip.Color = Color.Yellow;
+            objectiveBlip.Alpha = 0.5f;
             objectiveBlip.Name = "BOLO Search Area";
             objectiveBlip.EnableRoute(Color.Yellow);
-            Game.DisplayNotification("~b~Dispatch:~s~ Evidence indicates another vehicle left the area. BOLO for a dark sedan occupied by two people.");
         }
 
         private void ProcessAbduction(Ped player)
@@ -591,6 +604,13 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 Functions.SetPursuitIsActiveForPlayer(pursuit, true);
                 pursuitStarted = true;
                 Game.DisplayNotification("~b~Dispatch:~s~ Possible match located. The vehicle is failing to yield.");
+            }
+            else if (!pursuitStarted && Elapsed(boloRefreshedAt) >= BoloRefreshMilliseconds)
+            {
+                // The suspect vehicle is wandering, so a search area fixed to where it was first
+                // seen goes stale within seconds and the vehicle becomes effectively unfindable.
+                ShowBoloArea(suspectVehicle.Position.Around2D(45f));
+                Game.DisplayNotification("~b~Dispatch:~s~ Updated BOLO. The suspect vehicle was sighted again just now.");
             }
 
             if (!pursuitStarted || Functions.IsPursuitStillRunning(pursuit))

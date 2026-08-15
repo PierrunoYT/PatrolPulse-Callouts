@@ -114,6 +114,7 @@ Read the local XML documentation before introducing an LSPDFR or RPH API call. P
 - False alarm must remain a real selectable outcome.
 - Ending or declining the callout must not leak entities, blips, fibers, pursuits, event handlers, or relationship changes.
 - An outcome must not resolve while the player is too far away to witness it.
+- A search area for a moving target must be refreshed as the target moves. A static area fixed to a first sighting goes stale within seconds against a driving vehicle and makes the objective unfindable.
 - An officer the player is meant to rescue must survive long enough to be rescued.
 
 ## World Interaction Rules
