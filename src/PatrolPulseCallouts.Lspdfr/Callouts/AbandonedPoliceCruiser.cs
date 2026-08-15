@@ -41,6 +41,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool emsRequested;
         private bool attackStarted;
         private bool falseAlarmDialogueStarted;
+        private bool officerFacingPlayer;
         private bool ending;
         private int acceptedAt;
         private int scenarioTimer;
@@ -571,13 +572,21 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
 
             if (player.DistanceTo(officer) > 7f)
             {
+                officerFacingPlayer = false;
                 return;
+            }
+
+            if (!officerFacingPlayer)
+            {
+                NativeFunction.Natives.TASK_TURN_PED_TO_FACE_ENTITY(officer, player, 1500);
+                officerFacingPlayer = true;
             }
 
             DeleteBlip(ref objectiveBlip);
             Game.DisplayHelp("Press ~y~Y~s~ to speak with the officer.");
             if (Game.IsKeyDown(Keys.Y))
             {
+                NativeFunction.Natives.TASK_LOOK_AT_ENTITY(officer, player, 7000, 0, 2);
                 Game.DisplaySubtitle("~b~Officer:~s~ My portable died during a foot check. The cruiser radio must have failed too. I'm okay.", 7000);
                 falseAlarmDialogueStarted = true;
                 scenarioTimer = Environment.TickCount;

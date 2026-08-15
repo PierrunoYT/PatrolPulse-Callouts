@@ -4,6 +4,10 @@ All notable PatrolPulse Callouts changes are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The officer now turns to face the player on approach and looks at them for the duration of the false-alarm dialogue instead of standing with their back turned or facing away during the conversation.
+
 ### Fixed
 
 - The false-alarm outcome resolved and cleaned up the scene the instant the player pressed `Y`, deleting the officer mid-conversation before the 7-second dialogue subtitle finished. `ProcessFalseAlarm` now waits for the dialogue to play out before resolving, matching the delay pattern already used by the injured-officer EMS wait.
