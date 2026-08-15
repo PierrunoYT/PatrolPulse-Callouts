@@ -166,11 +166,17 @@ Functions.GetPedTimeUntilEscape(suspect);
 
 ## Scanner audio
 
-`Functions.PlayScannerAudioUsingPosition` takes a space-separated list of audio names. Every name must resolve to a file or LSPDFR silently plays nothing — there is no error in the log, so an invalid name looks identical to broken audio.
+`Functions.PlayScannerAudioUsingPosition` takes a space-separated list of audio names. An unknown name plays nothing; the rest of the line still plays, so a partly wrong line sounds like a truncated transmission rather than an obvious failure. Each bad name is reported in `RagePluginHook.log` as:
+
+```text
+LSPD First Response: PlayAction: Failed to find OFFICER_NEEDS_ASSISTANCE
+```
+
+Note the message contains neither "scanner" nor "audio", so searching the log for those words will not surface it — grep for `PlayAction: Failed to find`.
 
 LSPDFR indexes `<GTA V>/lspdfr/audio` recursively for `*.wav`. A name is the file name with any trailing variant suffix removed, so `UNITS_RESPOND_CODE_02_01.wav` and `UNITS_RESPOND_CODE_02_02.wav` are both reached by `UNITS_RESPOND_CODE_02`, and LSPDFR picks one at random. A file with no suffix is referenced by its plain name.
 
-Verify names against the installed audio folder rather than guessing; several plausible-looking names do not exist:
+Verify names against the installed audio folder rather than guessing; several plausible-looking names do not exist, and both of these shipped in this repository:
 
 | Invalid | Actual |
 |---|---|

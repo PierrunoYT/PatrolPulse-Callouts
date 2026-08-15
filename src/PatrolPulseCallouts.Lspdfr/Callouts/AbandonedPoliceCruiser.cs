@@ -18,6 +18,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private static readonly Random Random = new Random();
 
         private const int HelpRepeatIntervalMilliseconds = 4000;
+        private const int ResolutionGraceMilliseconds = 5000;
 
         private readonly List<Ped> peds = new List<Ped>();
         private readonly List<Vehicle> vehicles = new List<Vehicle>();
@@ -51,6 +52,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool ending;
         private int acceptedAt;
         private int scenarioTimer;
+        private int resolvedAt;
         private string lastHelpMessage;
         private int lastHelpAt;
 
@@ -635,14 +637,70 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private void ResolveOutcome(string message)
         {
             Game.DisplayNotification("~b~Dispatch:~s~ " + message);
+            resolvedAt = Environment.TickCount;
             state.Update(new DiscoveryObservation { OutcomeResolved = true });
         }
 
         private void CompleteCallout()
         {
+            // Hold the scene open long enough for the resolution to be read, and never tear down
+            // while the player is mid-interaction with a suspect this callout owns. Ending during
+            // an arrest deletes the suspect out from under LSPDFR, which aborts its arrest thread
+            // with "Suspect ceased to exist" and leaves the player stuck in the animation.
+            if (Elapsed(resolvedAt) < ResolutionGraceMilliseconds || IsAnyPedInPlayerInteraction())
+            {
+                return;
+            }
+
             completedSuccessfully = true;
             Game.DisplayNotification("~g~Code 4.~s~ All units may clear the call.");
             End();
+        }
+
+        /// <summary>
+        /// True while the player is running an LSPDFR interaction (cuffing, grabbing, frisking,
+        /// arresting) on a ped this callout owns. These states are transient, unlike
+        /// <see cref="Functions.IsPedArrested" />, which stays true through transport.
+        /// </summary>
+        private bool IsAnyPedInPlayerInteraction()
+        {
+            if (Functions.IsPlayerArresting())
+            {
+                return true;
+            }
+
+            for (var index = 0; index < peds.Count; index++)
+            {
+                var ped = peds[index];
+                if (!Exists(ped))
+                {
+                    continue;
+                }
+
+                if (Functions.IsPedGettingArrested(ped) || Functions.IsPedBeingCuffed(ped)
+                    || Functions.IsPedBeingGrabbed(ped) || Functions.IsPedBeingFrisked(ped))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// True once LSPDFR has taken a ped over for its own arrest and transport flow. Such a ped
+        /// belongs to LSPDFR's content manager and must not be deleted, dismissed, or otherwise
+        /// touched by this callout.
+        /// </summary>
+        private static bool IsOwnedByLspdfr(Ped ped)
+        {
+            return Exists(ped)
+                && (Functions.IsPedArrested(ped)
+                    || Functions.IsPedGettingArrested(ped)
+                    || Functions.IsPedBeingCuffed(ped)
+                    || Functions.IsPedBeingGrabbed(ped)
+                    || Functions.IsPedBeingFrisked(ped)
+                    || Functions.IsPedStoppedByPlayer(ped));
         }
 
         private Ped SpawnOfficer(Vector3 position)
@@ -807,6 +865,13 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private void Release(Entity entity)
         {
             if (!Exists(entity))
+            {
+                return;
+            }
+
+            // A suspect the player has arrested belongs to LSPDFR's transport flow. Deleting it
+            // aborts that flow and strands the player, so leave it entirely alone.
+            if (IsOwnedByLspdfr(entity as Ped))
             {
                 return;
             }

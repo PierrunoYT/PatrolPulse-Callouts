@@ -125,7 +125,9 @@ These are recurring defect sources; violating them produces bugs that compile, p
 - Do not let a resolution and its cleanup land on the same tick as dialogue or a notification the player still needs to read.
 - `Process` runs every tick. Guard ped tasks behind a flag so they are issued once, and throttle `Game.DisplayHelp`; re-issuing either every frame restarts it perpetually.
 - Walk peds with `TASK_FOLLOW_NAV_MESH_TO_COORD`, not `TASK_GO_STRAIGHT_TO_COORD`.
-- Verify every scanner audio name against `<GTA V>/lspdfr/audio` before using it. An unknown name plays nothing and logs nothing, so broken audio is indistinguishable from missing audio. Names drop the trailing `_01` variant suffix.
+- Verify every scanner audio name against `<GTA V>/lspdfr/audio` before using it. Names drop the trailing `_01` variant suffix. An unknown name is skipped while the rest of the line still plays; it is reported as `PlayAction: Failed to find <NAME>`, which contains neither "scanner" nor "audio" and so is easy to miss when searching the log.
+- Never delete, dismiss, or re-task a ped the player has arrested, cuffed, grabbed, frisked, or stopped. LSPDFR owns that ped for its transport flow, and removing it aborts the arrest with `Suspect ceased to exist` and strands the player. Check with `Functions.IsPedArrested` and the related `IsPed*` predicates before releasing any ped.
+- Do not end a callout on the same tick an outcome resolves. Hold the scene open long enough to read the resolution, and never tear down while a player interaction is in progress.
 - `Game.IsKeyDown` is edge-triggered and is the correct prompt check; `Game.IsKeyDownRightNow` is the continuous state.
 
 ## Installation and Loading
