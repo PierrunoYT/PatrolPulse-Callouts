@@ -26,12 +26,73 @@ callout, callouts, lspdfr, police, investigation, script, plugin
 
 ## Compatibility
 
-Pick **LSPDFR 0.4.9** if the dropdown lists specific versions. It is built and tested
-against LSPDFR 0.4.9 (build 9695). Only choose "All Versions" if no specific option exists.
+This asks about **game** versions, not LSPDFR. Leave it on **All Versions** — nothing here
+is tied to a particular GTA V build.
 
 ## Screenshot
 
 Upload `docs/media/release-card.png` in the attachment area.
+
+## Special Features
+
+```
+Six hidden outcomes, Approximate search area instead of a marker, Ordered evidence discovery, Officer revival chance, Reissued BOLO, Configurable outcome weights, Custom dispatch scanner audio
+```
+
+## Optimized For
+
+Leave blank. This is for naming other mods it is tuned to work with, and there are none.
+
+## Credits
+
+```
+PierrunoYT — author
+G17 Media / LSPDFR — LSPDFR API and stock scanner audio used for the dispatch call
+LMS and MulleDK19 — RAGE Plugin Hook and its SDK
+Anthropic Claude — AI assistance with the plugin code, the listing description, and the listing graphic
+```
+
+## Requires
+
+Tick **RAGE Plugin Hook**, and **Other (See Description)** to cover LSPDFR itself, which is
+not in the list. Do not tick Community Script Hook V .NET or GTALua — neither is used.
+
+## Minimum LSPDFR Version
+
+Scroll for **0.4.9** and pick it if present, otherwise **0.4**. It is built against 0.4.9
+(build 9695) and relies on behaviour confirmed in that build.
+
+## Maximum LSPDFR Version
+
+Leave blank.
+
+## Script/Plugin Type
+
+**LSPDFR callout(s)**.
+
+## Version number
+
+Change the prefilled `1.0.0` to:
+
+```
+0.1.0
+```
+
+## AI disclosure — tick all three
+
+All three apply to this project, and the form warns that inaccurate disclosure results in
+file removal:
+
+- **Description** — the listing text was AI-written.
+- **Images** — the release card graphic was AI-generated.
+- **Mod and Mod Content** — the plugin code was written with AI assistance.
+
+## Toggles
+
+- **Hide AV false +ive** — leave off unless an antivirus actually flags the DLL.
+- **Hide file on submission** — turn **on** if you want to verify the remaining outcomes in
+  game before it goes public.
+- **Disable comments and full reviews** — leave **off**. Comments are how bug reports arrive.
 
 ---
 
