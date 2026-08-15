@@ -40,6 +40,7 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
         private bool scenarioStarted;
         private bool emsRequested;
         private bool attackStarted;
+        private bool falseAlarmDialogueStarted;
         private bool ending;
         private int acceptedAt;
         private int scenarioTimer;
@@ -559,6 +560,15 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
                 return;
             }
 
+            if (falseAlarmDialogueStarted)
+            {
+                if (Elapsed(scenarioTimer) >= 7000)
+                {
+                    ResolveOutcome("The officer is safe; equipment failure caused the missed status checks.");
+                }
+                return;
+            }
+
             if (player.DistanceTo(officer) > 7f)
             {
                 return;
@@ -569,7 +579,8 @@ namespace PatrolPulseCallouts.Lspdfr.Callouts
             if (Game.IsKeyDown(Keys.Y))
             {
                 Game.DisplaySubtitle("~b~Officer:~s~ My portable died during a foot check. The cruiser radio must have failed too. I'm okay.", 7000);
-                ResolveOutcome("The officer is safe; equipment failure caused the missed status checks.");
+                falseAlarmDialogueStarted = true;
+                scenarioTimer = Environment.TickCount;
             }
         }
 

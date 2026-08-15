@@ -4,6 +4,10 @@ All notable PatrolPulse Callouts changes are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The false-alarm outcome resolved and cleaned up the scene the instant the player pressed `Y`, deleting the officer mid-conversation before the 7-second dialogue subtitle finished. `ProcessFalseAlarm` now waits for the dialogue to play out before resolving, matching the delay pattern already used by the injured-officer EMS wait.
+
 ## [0.1.0] - 2026-08-15
 
 ### Added
